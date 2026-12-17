@@ -10,6 +10,7 @@ import {
   consumeLinkCode,
   getLinkForSender,
   resolveLeagueByGroupId,
+  setLineupReply,
 } from './groupmeCommands.js';
 import { groupMeCallbackAuthorized } from './groupmeCallbackSecret.js';
 import { commandArgs, commandVerb, messageMentionsBot, parseCommandLine } from './groupmeMention.js';
@@ -132,6 +133,9 @@ groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
       const link = await getLinkForSender(groupId, senderId);
       if (!link) {
         reply = `Link your team first — open Lineups in the app for a code, then @${ctx.bot_name} link <code>.`;
+      } else if (verb === 'start') {
+        const rawTeams = args.map((a) => a.replace(/,/g, '').trim()).filter(Boolean);
+        reply = await setLineupReply(link.fantasy_team_id, link.user_id, ctx.league_id, rawTeams);
       } else if (verb === 'roster' || verb === 'teams' || verb === 'starts') {
         reply = await buildRosterReply(link.fantasy_team_id, ctx.league_id);
       } else if (verb === 'matchup' || verb === 'mygame' || verb === 'score') {

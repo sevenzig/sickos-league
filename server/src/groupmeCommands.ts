@@ -1,6 +1,7 @@
 import { adminPool } from './db.js';
 
 import { buildPublicLeagueUrl } from './publicAppUrl.js';
+import { resolveTeamInput } from './groupmeTeamResolver.js';
 
 export interface LeagueGroupContext {
   league_id: string;
@@ -133,6 +134,7 @@ export async function buildHelpText(leagueId: string): Promise<string> {
   return (
     `Commands (mention me):\n` +
     `link <code> — connect your team (get code in app)\n` +
+    `start <team> <team> — set your 2 starters (e.g. start eagles chiefs)\n` +
     `unlink · roster · matchup · lineup · scores · standings · help\n` +
     buildPublicLeagueUrl(leagueId, 'lineups')
   );
@@ -310,6 +312,65 @@ export async function buildScoresReply(leagueId: string, weekArg?: string): Prom
     }
   );
   return [header, ...lines].join('\n');
+}
+
+export async function setLineupReply(
+  fantasyTeamId: string,
+  userId: string,
+  leagueId: string,
+  rawTeams: string[]
+): Promise<string> {
+  const openWeek = await currentOpenWeek(leagueId);
+
+  if (rawTeams.length === 0) {
+    return `Send: start <team> <team> (e.g. start eagles chiefs)`;
+  }
+
+  const resolved: string[] = [];
+  for (const raw of rawTeams) {
+    const result = resolveTeamInput(raw);
+    if (result.kind === 'unknown') {
+      return `Unknown team "${raw}". Use name, city, or abbreviation (e.g. eagles, philadelphia, PHI).`;
+    }
+    if (result.kind === 'ambiguous') {
+      return `"${raw}" is ambiguous — specify: ${result.options.join(' or ')}.`;
+    }
+    resolved.push(result.name);
+  }
+
+  if (new Set(resolved).size !== resolved.length) {
+    return `Duplicate teams in lineup.`;
+  }
+
+  const { rows: teamRows } = await adminPool.query(
+    `SELECT name, uuid_id FROM teams WHERE name = ANY($1::text[]) AND is_nfl`,
+    [resolved]
+  );
+
+  if (teamRows.length !== resolved.length) {
+    const found = new Set((teamRows as { name: string }[]).map((r) => r.name));
+    const missing = resolved.filter((n) => !found.has(n));
+    return `Team not found in DB: ${missing.join(', ')}.`;
+  }
+
+  const uuids = resolved.map((name) => {
+    const row = (teamRows as { name: string; uuid_id: string }[]).find((r) => r.name === name);
+    return row!.uuid_id;
+  });
+
+  try {
+    await adminPool.query(`SELECT set_fantasy_lineup_admin($1, $2, $3, $4::uuid[])`, [
+      userId,
+      fantasyTeamId,
+      openWeek,
+      uuids,
+    ]);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return msg;
+  }
+
+  return `Week ${openWeek} starters set: ${resolved.join(', ')}.`;
 }
 
 export async function buildStandingsReply(leagueId: string): Promise<string> {
