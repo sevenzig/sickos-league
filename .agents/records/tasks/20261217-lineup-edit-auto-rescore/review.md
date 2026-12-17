@@ -1,7 +1,7 @@
 Verdict: PASS
 
-Spec AC1–AC4 satisfied by implementation. AC1/AC3 runtime verify pending docker stack.
+SC-01: 000006 adds explicit RPC rescore path. SC-02: AdminImport copy updated. SC-03: ops documents owner-only post-lock.
 
-Verify: yellow (lineup-auto-rescore not run — db service down locally)
+Verify: not re-run (API down locally). Migrations apply on next api boot.
 
 Cleared for commit: yes

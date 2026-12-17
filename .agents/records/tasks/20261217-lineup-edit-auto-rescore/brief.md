@@ -1,13 +1,13 @@
 ## Summary
-DB trigger rescopes persisted matchup scoring to lineup saves on locked weeks.
+Complete CSV-once / lineup-rescore contract: migration 000006 + admin/ops copy (audit SC-01, SC-02, SC-03).
 
 ## Changes
-- `db/migrations/20251217000005_lineup_save_auto_rescore.sql` — `_rescore_matchups_for_fantasy_team`, trigger `fantasy_lineups_rescore_after_save`
-- `scripts/verify-lineup-auto-rescore.mjs` + `.agents/config` VERIFY line
-- `docs/ops.md` — lineup fixes vs platform finalize
-
-## Verify
-`node scripts/verify-lineup-auto-rescore.mjs` — **skipped here** (local `docker compose` db not running). Run after migration apply on stack.
+- `db/migrations/20251217000006_lineup_rescore_explicit.sql` — `_maybe_rescore_lineup_week`, explicit hook in `set_fantasy_lineup` / `set_fantasy_lineup_admin`, improved trigger
+- `src/pages/AdminImport.tsx` — clarify no re-upload for lineup fixes; Finalize Week scope
+- `docs/ops.md` — commissioner post-lock saves; confirm step
 
 ## Deploy
-Apply migration `20251217000005` on prod Postgres before relying on auto-rescore.
+`docker compose -f docker-compose.prod.yml up -d --build api`
+
+## Verify
+`node scripts/verify-lineup-auto-rescore.mjs` (requires compose API on :3001)

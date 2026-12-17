@@ -225,10 +225,13 @@ export default function AdminImport() {
       <Panel>
         <h2 className="text-heading text-slate-50 mb-2">Import Weekly Data</h2>
         <p className="text-caption text-slate-400 mb-5">
-          Uploading a CSV for week <strong className="text-slate-300">{selectedWeek}</strong>{' '}
-          writes game stats and immediately locks lineups / persists matchup scores for every league
-          in season <strong className="text-slate-300">{selectedSeason}</strong>. CSV SeasonID must
-          match the season above or import aborts.
+          One CSV upload per week stores NFL stats in the database for season{' '}
+          <strong className="text-slate-300">{selectedSeason}</strong>, week{' '}
+          <strong className="text-slate-300">{selectedWeek}</strong>. You do not need to re-upload
+          the file when commissioners fix lineups later — saved starters on a locked week
+          re-compute fantasy scores from those stats automatically. Re-import only to correct NFL
+          numbers. Import also locks lineups and persists matchup scores for every league. CSV
+          SeasonID must match the season above or import aborts.
         </p>
         <div className="space-y-5">
           <div>
@@ -313,8 +316,11 @@ export default function AdminImport() {
         <h2 className="text-heading text-slate-50 mb-2">Finalize Week</h2>
         <p className="text-caption text-slate-400 mb-5">
           Re-run lock + score persist for week{' '}
-          <strong className="text-slate-300">{selectedWeek}</strong> when CSV data is already loaded
-          (e.g. after fixing lineups). Idempotent.
+          <strong className="text-slate-300">{selectedWeek}</strong> when{' '}
+          <strong className="text-slate-300">game_stats</strong> are already loaded but this week
+          never finalized (failed import finalize, or legacy data). Not needed for lineup-only
+          fixes — commissioners save corrected starters in League Lineups on a locked week. No CSV
+          file required. Idempotent.
         </p>
         <Button onClick={handleFinalize} disabled={isFinalizing || isImporting}>
           {isFinalizing ? 'Finalizing…' : `Finalize Week ${selectedWeek}`}
