@@ -41,9 +41,15 @@ function qbFinal(breakdown: any): number {
   return computeBqblScore(breakdown).total;
 }
 
+/** True when every listed starter has a game_stats row for this week (partial CSV → false). */
+function lineupFullyScored(starters: { breakdown: any }[]): boolean {
+  return starters.length > 0 && starters.every(s => s.breakdown != null);
+}
+
 /**
  * Scores + per-QB breakdowns for a week.
- * Saved starters show as soon as a lineup exists; persisted scores win when finalized.
+ * When all starters have imported stats, totals follow the saved lineup (post-finalize edits).
+ * Otherwise use persisted league_matchups scores when finalized.
  */
 export function computeMatchupScores(
   schedule: LeagueMatchup[],
@@ -74,9 +80,20 @@ export function computeMatchupScores(
       const liveSum = (breakdown: { breakdown: any }[]) =>
         breakdown.reduce((sum, b) => sum + qbFinal(b.breakdown), 0);
 
+      const live1 = liveSum(team1Breakdown);
+      const live2 = liveSum(team2Breakdown);
+      const useLiveTotals =
+        lineupFullyScored(team1Breakdown) && lineupFullyScored(team2Breakdown);
+
       scores[key] = {
-        team1Score: m.is_complete && m.team1_score != null ? Number(m.team1_score) : liveSum(team1Breakdown),
-        team2Score: m.is_complete && m.team2_score != null ? Number(m.team2_score) : liveSum(team2Breakdown),
+        team1Score:
+          useLiveTotals || !(m.is_complete && m.team1_score != null)
+            ? live1
+            : Number(m.team1_score),
+        team2Score:
+          useLiveTotals || !(m.is_complete && m.team2_score != null)
+            ? live2
+            : Number(m.team2_score),
         team1Breakdown,
         team2Breakdown,
         team1BenchBreakdown: benchBreakdown(team1Names, team1Roster, perfByTeam),
