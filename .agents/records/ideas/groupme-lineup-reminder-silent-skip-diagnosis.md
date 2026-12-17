@@ -1,5 +1,6 @@
 title: GroupMe lineup reminder silent skip — config, week, and opt-out
-status: raw
+status: ready
+task: tasks/20261217-groupme-lineup-reminder-saved-missing
 kind: audit-finding
 source: audit 20261217-groupme-lineup-reminder
 severity: high

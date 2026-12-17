@@ -133,7 +133,7 @@ Anyone in the group can request the NFL schedule (not your fantasy matchup): `@<
 
 1. Confirm GroupMe is enabled in Admin for the league.
 2. Confirm the draft status for the league is `complete`.
-3. On Wednesday or Sunday at 09:00 ET, confirm a reminder post appears when managers lack a saved lineup. You can wait for the cron window or inspect `groupme_outbox` in the database after a test week setup.
+3. On Wednesday or Sunday at 09:00 ET, confirm a reminder post appears when at least one opted-in manager lacks a saved lineup. The message lists **Lineups saved:** (who already saved) and **Still need lineups saved:** (who has not), plus the lineups link. You can wait for the cron window or inspect `groupme_outbox` in the database after a test week setup.
 4. After a platform admin CSV import and `platform_finalize_week`, confirm one score summary post for that week in the group.
 
 ## Part 8 — Verification commands

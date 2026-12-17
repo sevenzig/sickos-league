@@ -6,6 +6,7 @@ import { buildPublicLeagueUrl, getAppBaseUrl } from './publicAppUrl.js';
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const EMAIL_FROM = process.env.EMAIL_FROM || 'BQBL <noreply@example.com>';
 const POLL_MS = Number(process.env.EMAIL_POLL_MS || 30_000);
+const NFL_SEASON_YEAR = Number(process.env.NFL_SEASON_YEAR || 2026);
 
 const resend = RESEND_API_KEY ? new Resend(RESEND_API_KEY) : null;
 
@@ -162,19 +163,13 @@ async function queueLineupReminders(): Promise<void> {
 }
 
 async function queueGroupMeLineupReminders(template: 'lineup_reminder_wed' | 'lineup_reminder_sun'): Promise<void> {
-  const { rows } = await adminPool.query(
-    `SELECT MIN(w.week_number) AS week
-     FROM weeks w
-     JOIN leagues l ON l.id = w.league_id
-     WHERE NOT w.is_locked AND l.season = EXTRACT(YEAR FROM NOW())::int`
-  );
-  const week = Number(rows[0]?.week || 1);
-  const season = new Date().getFullYear();
   const { rows: result } = await adminPool.query(
-    `SELECT enqueue_groupme_lineup_reminder_template($1, $2, $3) AS queued`,
-    [week, season, template]
+    `SELECT enqueue_groupme_lineup_reminder_template($1, $2) AS queued`,
+    [NFL_SEASON_YEAR, template]
   );
-  console.log(`[groupme] queued ${result[0]?.queued ?? 0} ${template}(s) for week ${week}`);
+  console.log(
+    `[groupme] queued ${result[0]?.queued ?? 0} ${template}(s) for season ${NFL_SEASON_YEAR}`
+  );
 }
 
 async function tickLiveDrafts(): Promise<void> {

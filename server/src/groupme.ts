@@ -22,7 +22,7 @@ function truncateText(text: string): string {
   return `${text.slice(0, MAX_TEXT_LEN - 14)}\n… (truncated)`;
 }
 
-function renderMessage(template: string, payload: Record<string, unknown>): string {
+export function renderMessage(template: string, payload: Record<string, unknown>): string {
   const leagueName = String(payload.league_name ?? 'League');
   const week = payload.week;
   const leagueId = String(payload.league_id ?? '');
@@ -32,6 +32,8 @@ function renderMessage(template: string, payload: Record<string, unknown>): stri
     case 'lineup_reminder_wed':
     case 'lineup_reminder_sun': {
       const missing = String(payload.missing_managers ?? '');
+      const savedRaw = String(payload.saved_managers ?? '').trim();
+      const saved = savedRaw || '(none yet)';
       const startCounts = String(payload.start_counts_text ?? '').trim();
       const when =
         template === 'lineup_reminder_wed'
@@ -41,6 +43,7 @@ function renderMessage(template: string, payload: Record<string, unknown>): stri
             : 'Lineup reminder';
       let msg =
         `${when} — Week ${week} — ${leagueName}\n` +
+        `Lineups saved: ${saved}\n` +
         `Still need lineups saved: ${missing}\n` +
         buildPublicLeagueUrl(leagueId, 'lineups');
       if (startCounts) {

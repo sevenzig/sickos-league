@@ -250,28 +250,74 @@ check('AC6: config response has no bot_token key', !cfgStr.includes('test-token'
 check('AC6: has_token true after save', cfg.data?.has_token === true);
 
 psql(
-  `UPDATE user_profiles SET email_preferences = '{"matchup_reminders": false}'::jsonb
-   WHERE user_id = '${member.userId}'::uuid;`
+  `INSERT INTO fantasy_teams (league_id, team_name, manager_user_id)
+   SELECT '${leagueId}'::uuid, 'Owner FC', '${owner.userId}'::uuid
+   WHERE NOT EXISTS (
+     SELECT 1 FROM fantasy_teams WHERE league_id = '${leagueId}'::uuid AND manager_user_id = '${owner.userId}'::uuid
+   );`
+);
+psql(
+  `INSERT INTO fantasy_teams (league_id, team_name, manager_user_id)
+   SELECT '${leagueId}'::uuid, 'Member FC', '${member.userId}'::uuid
+   WHERE NOT EXISTS (
+     SELECT 1 FROM fantasy_teams WHERE league_id = '${leagueId}'::uuid AND manager_user_id = '${member.userId}'::uuid
+   );`
 );
 
-const queuedWed = psql(
-  `SELECT enqueue_groupme_lineup_reminder_template(1, 2026, 'lineup_reminder_wed');`
+const ownerFtId = psql(
+  `SELECT id::text FROM fantasy_teams WHERE league_id = '${leagueId}'::uuid AND manager_user_id = '${owner.userId}'::uuid LIMIT 1;`
 );
-check('AC6: wed reminder runs when enabled', queuedWed === '1' || queuedWed === '0', `queued=${queuedWed}`);
+if (ownerFtId) {
+  psql(
+    `INSERT INTO fantasy_lineups (fantasy_team_id, week, active_nfl_teams)
+     VALUES ('${ownerFtId}'::uuid, 1, ARRAY[]::uuid[])
+     ON CONFLICT (fantasy_team_id, week) DO NOTHING;`
+  );
+}
+
+const queuedWed = psql(`SELECT enqueue_groupme_lineup_reminder_template(2026, 'lineup_reminder_wed');`);
+check('AC1: wed reminder enqueued when member missing lineup', queuedWed === '1', `queued=${queuedWed}`);
 
 if (queuedWed === '1') {
   const payload = psql(
     `SELECT payload::text FROM groupme_outbox
      WHERE league_id = '${leagueId}'::uuid AND template = 'lineup_reminder_wed' LIMIT 1;`
   );
-  check('AC2: payload has start_counts_text key', payload.includes('start_counts_text'));
-  check('AC2: opted-out member not in missing_managers', !payload.includes(member.userId));
+  check('AC1: payload has saved_managers key', payload.includes('saved_managers'));
+  check('AC1: payload has start_counts_text key', payload.includes('start_counts_text'));
+  const ownerDisplay = psql(
+    `SELECT _manager_display_name('${owner.userId}'::uuid, 'Owner FC');`
+  );
+  const memberDisplay = psql(
+    `SELECT _manager_display_name('${member.userId}'::uuid, 'Member FC');`
+  );
+  check('AC1: saved list includes owner display name', payload.includes(ownerDisplay));
+  check('AC1: missing list includes member display name', payload.includes(memberDisplay));
+
+  const gmRender = await import(new URL('../server/dist/groupme.js', import.meta.url)).catch(() => null);
+  if (gmRender?.renderMessage) {
+    const text = gmRender.renderMessage('lineup_reminder_wed', JSON.parse(payload));
+    check('AC2: rendered text has Lineups saved:', text.includes('Lineups saved:'));
+    check('AC2: rendered text has Still need lineups saved:', text.includes('Still need lineups saved:'));
+  } else {
+    console.log('SKIP  renderMessage — server not built');
+  }
 }
 
-const dupWed = psql(
-  `SELECT enqueue_groupme_lineup_reminder_template(1, 2026, 'lineup_reminder_wed');`
-);
+const dupWed = psql(`SELECT enqueue_groupme_lineup_reminder_template(2026, 'lineup_reminder_wed');`);
 check('wed lineup reminder deduped', dupWed === '0');
+
+psql(
+  `UPDATE user_profiles SET email_preferences = '{"matchup_reminders": false}'::jsonb
+   WHERE user_id = '${member.userId}'::uuid;`
+);
+psql(
+  `DELETE FROM groupme_outbox WHERE league_id = '${leagueId}'::uuid AND template = 'lineup_reminder_sun';`
+);
+const queuedSunOptOut = psql(
+  `SELECT enqueue_groupme_lineup_reminder_template(2026, 'lineup_reminder_sun');`
+);
+check('opt-out: no sun reminder when only missing manager opted out', queuedSunOptOut === '0', `queued=${queuedSunOptOut}`);
 
 psql(
   `INSERT INTO fantasy_teams (league_id, team_name, manager_user_id)
