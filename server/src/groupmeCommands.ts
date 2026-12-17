@@ -369,7 +369,12 @@ export async function setLineupReply(
     ]);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return msg;
+    // DB RAISE EXCEPTION messages are user-facing by design; pass them through.
+    // Any other error (connection, driver, unexpected constraint) is scrubbed.
+    if (/^(Cannot|Must|Lineup|Not authorized|Fantasy team|Week \d|Authentication)/i.test(msg)) {
+      return msg;
+    }
+    return 'Could not save lineup — try again.';
   }
 
   return `Week ${openWeek} starters set: ${resolved.join(', ')}.`;

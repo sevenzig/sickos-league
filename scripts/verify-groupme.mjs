@@ -69,11 +69,60 @@ function dockerDbRunning() {
   }
 }
 
+// --- resolveTeamInput + parseTeamTokens unit tests (no DB needed) ---
+
+const { resolveTeamInput, parseTeamTokens } = await import(
+  new URL('../server/dist/groupmeTeamResolver.js', import.meta.url)
+).catch(() => null) ?? {};
+
+if (resolveTeamInput && parseTeamTokens) {
+  console.log('--- groupmeTeamResolver ---');
+
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  check('resolve: PHI → Philadelphia', eq(resolveTeamInput('PHI'), { kind: 'found', name: 'Philadelphia' }));
+  check('resolve: eagles → Philadelphia', eq(resolveTeamInput('eagles'), { kind: 'found', name: 'Philadelphia' }));
+  check('resolve: philadelphia → Philadelphia', eq(resolveTeamInput('philadelphia'), { kind: 'found', name: 'Philadelphia' }));
+  check('resolve: chiefs → Kansas City', eq(resolveTeamInput('chiefs'), { kind: 'found', name: 'Kansas City' }));
+  check('resolve: kansas city → Kansas City', eq(resolveTeamInput('kansas city'), { kind: 'found', name: 'Kansas City' }));
+  check('resolve: 49ers → San Francisco', eq(resolveTeamInput('49ers'), { kind: 'found', name: 'San Francisco' }));
+  check('resolve: niners → San Francisco', eq(resolveTeamInput('niners'), { kind: 'found', name: 'San Francisco' }));
+  check('resolve: LAR → LA Rams', eq(resolveTeamInput('LAR'), { kind: 'found', name: 'LA Rams' }));
+  check('resolve: LAC → LA Chargers', eq(resolveTeamInput('LAC'), { kind: 'found', name: 'LA Chargers' }));
+  check('resolve: NYG → NY Giants', eq(resolveTeamInput('NYG'), { kind: 'found', name: 'NY Giants' }));
+  check('resolve: NYJ → NY Jets', eq(resolveTeamInput('NYJ'), { kind: 'found', name: 'NY Jets' }));
+  check('resolve: ny giants → NY Giants', eq(resolveTeamInput('ny giants'), { kind: 'found', name: 'NY Giants' }));
+  check('resolve: la rams → LA Rams', eq(resolveTeamInput('la rams'), { kind: 'found', name: 'LA Rams' }));
+  check('resolve: LA → ambiguous', resolveTeamInput('LA').kind === 'ambiguous');
+  check('resolve: NY → ambiguous', resolveTeamInput('NY').kind === 'ambiguous');
+  check('resolve: new york → ambiguous', resolveTeamInput('new york').kind === 'ambiguous');
+  check('resolve: xyz → unknown', resolveTeamInput('xyz').kind === 'unknown');
+  check('resolve: punctuation stripped (eagles!) → Philadelphia',
+    eq(resolveTeamInput('eagles!'), { kind: 'found', name: 'Philadelphia' }));
+
+  check('parse: single word [eagles] → [eagles]', eq(parseTeamTokens(['eagles']), ['eagles']));
+  check('parse: two singles [eagles, chiefs] → [eagles, chiefs]',
+    eq(parseTeamTokens(['eagles', 'chiefs']), ['eagles', 'chiefs']));
+  check('parse: bigram [kansas, city] → [kansas city]',
+    eq(parseTeamTokens(['kansas', 'city']), ['kansas city']));
+  check('parse: mixed [kansas, city, PHI] → [kansas city, PHI]',
+    eq(parseTeamTokens(['kansas', 'city', 'PHI']), ['kansas city', 'PHI']));
+  check('parse: comma-stripped [eagles,, chiefs,] → [eagles, chiefs]',
+    eq(parseTeamTokens(['eagles,', 'chiefs,']), ['eagles', 'chiefs']));
+  check('parse: la rams bigram [la, rams] → [la rams]',
+    eq(parseTeamTokens(['la', 'rams']), ['la rams']));
+  check('parse: ny giants bigram [ny, giants] → [ny giants]',
+    eq(parseTeamTokens(['ny', 'giants']), ['ny giants']));
+  check('parse: empty [] → []', eq(parseTeamTokens([]), []));
+} else {
+  console.log('SKIP  groupmeTeamResolver.js not built — unit checks skipped');
+}
+
 console.log('--- GroupMe integration ---');
 
 if (!dockerDbRunning()) {
   console.log('SKIP  docker/db not available — e2e checks skipped');
-  process.exit(0);
+  process.exit(failures === 0 ? 0 : 1);
 }
 
 const owner = await signup('owner');
