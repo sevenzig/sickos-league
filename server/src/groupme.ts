@@ -31,16 +31,29 @@ export function renderMessage(template: string, payload: Record<string, unknown>
     case 'lineup_reminder':
     case 'lineup_reminder_wed':
     case 'lineup_reminder_sun': {
-      const missing = String(payload.missing_managers ?? '');
-      const savedRaw = String(payload.saved_managers ?? '').trim();
-      const saved = savedRaw || '(none yet)';
-      const startCounts = String(payload.start_counts_text ?? '').trim();
       const when =
         template === 'lineup_reminder_wed'
           ? 'Wednesday reminder'
           : template === 'lineup_reminder_sun'
             ? 'Sunday reminder'
             : 'Lineup reminder';
+      const allSet =
+        template === 'lineup_reminder_sun' &&
+        (payload.all_lineups_set === true || payload.all_lineups_set === 'true');
+      if (allSet) {
+        const spergonBanner = '─── ⋆⋅☆⋅⋆ ───';
+        return truncateText(
+          `${when} — Week ${week} — ${leagueName}\n` +
+            'All lineups set for the week. Good Job!\n' +
+            `${spergonBanner}\n` +
+            'Spergon Out!\n' +
+            spergonBanner
+        );
+      }
+      const missing = String(payload.missing_managers ?? '');
+      const savedRaw = String(payload.saved_managers ?? '').trim();
+      const saved = savedRaw || '(none yet)';
+      const startCounts = String(payload.start_counts_text ?? '').trim();
       let msg =
         `${when} — Week ${week} — ${leagueName}\n` +
         `Lineups saved: ${saved}\n` +

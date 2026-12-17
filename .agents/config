@@ -32,6 +32,7 @@ VERIFY groupme-policy :: node scripts/verify-groupme-policy.mjs
 VERIFY groupme-mention :: node scripts/verify-groupme-mention.mjs
 VERIFY groupme-e2e :: node scripts/verify-groupme.mjs
 VERIFY groupme-callback-auth :: node scripts/verify-groupme-callback-auth.mjs
+VERIFY lineup-auto-rescore :: node scripts/verify-lineup-auto-rescore.mjs
 # VERIFY test      :: npm test
 # VERIFY lint      :: npx eslint src/
 # VERIFY audit     :: npm audit --omit=dev --audit-level=high

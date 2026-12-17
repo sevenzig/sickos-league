@@ -319,6 +319,36 @@ const queuedSunOptOut = psql(
 );
 check('opt-out: no sun reminder when only missing manager opted out', queuedSunOptOut === '0', `queued=${queuedSunOptOut}`);
 
+const memberFtId = psql(
+  `SELECT id::text FROM fantasy_teams WHERE league_id = '${leagueId}'::uuid AND manager_user_id = '${member.userId}'::uuid LIMIT 1;`
+);
+if (memberFtId) {
+  psql(
+    `INSERT INTO fantasy_lineups (fantasy_team_id, week, active_nfl_teams)
+     VALUES ('${memberFtId}'::uuid, 1, ARRAY[]::uuid[])
+     ON CONFLICT (fantasy_team_id, week) DO NOTHING;`
+  );
+}
+psql(
+  `DELETE FROM groupme_outbox WHERE league_id = '${leagueId}'::uuid AND template = 'lineup_reminder_sun';`
+);
+const queuedSunAllSet = psql(
+  `SELECT enqueue_groupme_lineup_reminder_template(2026, 'lineup_reminder_sun');`
+);
+check('sun: all-set reminder when every team saved', queuedSunAllSet === '1', `queued=${queuedSunAllSet}`);
+if (queuedSunAllSet === '1') {
+  const sunPayload = psql(
+    `SELECT payload::text FROM groupme_outbox
+     WHERE league_id = '${leagueId}'::uuid AND template = 'lineup_reminder_sun' LIMIT 1;`
+  );
+  check('sun all-set: payload flag', sunPayload.includes('"all_lineups_set": true'));
+  const gmRender2 = await import(new URL('../server/dist/groupme.js', import.meta.url)).catch(() => null);
+  if (gmRender2?.renderMessage) {
+    const sunText = gmRender2.renderMessage('lineup_reminder_sun', JSON.parse(sunPayload));
+    check('sun all-set: Spergon Out copy', sunText.includes('Spergon Out!'));
+  }
+}
+
 psql(
   `INSERT INTO fantasy_teams (league_id, team_name, manager_user_id)
    SELECT '${leagueId}'::uuid, 'FT1', '${owner.userId}'::uuid
