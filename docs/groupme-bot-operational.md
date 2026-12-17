@@ -110,6 +110,7 @@ GroupMe must send HTTPS POST requests to the API.
 9. Click **Save GroupMe**.
 10. Click **Send test**.
 11. Confirm a test message appears in the GroupMe group. If `GROUPME_DRY_RUN=1`, confirm the message text appears in API logs instead.
+12. Optional: use **Send lineup reminder** or **Send week scores** (with week picker) to post the same templates as cron without waiting for the schedule. These sends are immediate and do not block automated Wed/Sun reminders.
 
 The server stores the token in encrypted form when `GROUPME_ENCRYPTION_KEY` is set.
 

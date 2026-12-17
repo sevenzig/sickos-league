@@ -4,6 +4,7 @@ import rateLimit from 'express-rate-limit';
 import { adminPool } from './db.js';
 import { requireUser, type AuthedRequest } from './auth.js';
 import { sendLeagueGroupMeTest } from './groupme.js';
+import { broadcastLineupReminder, broadcastWeekScores, listScoreWeeks } from './groupmeBroadcast.js';
 import { encryptGroupMeToken, decryptGroupMeToken } from './groupmeCrypto.js';
 import { validateGroupMeBotInGroup } from './groupmeValidate.js';
 import { isLeagueOwner, resolveLeagueUuid } from './leagueResolve.js';
@@ -17,6 +18,15 @@ const groupmeTestLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => `${req.params.leagueId ?? 'unknown'}`,
   message: { error: { message: 'Too many GroupMe test messages; try again in a minute' } },
+});
+
+const groupmeBroadcastLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: isProd ? 3 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.params.leagueId ?? 'unknown'}`,
+  message: { error: { message: 'Too many GroupMe broadcasts; try again in a minute' } },
 });
 
 const groupmeConfigLimiter = rateLimit({
@@ -125,5 +135,55 @@ leagueGroupmeRouter.post(
       return;
     }
     res.json({ ok: true });
+  }
+);
+
+leagueGroupmeRouter.get(
+  '/:leagueId/groupme/score-weeks',
+  requireUser,
+  async (req: AuthedRequest, res) => {
+    const leagueId = await requireOwnerLeague(req, res);
+    if (!leagueId) return;
+
+    const weeks = await listScoreWeeks(leagueId);
+    res.json({ weeks });
+  }
+);
+
+leagueGroupmeRouter.post(
+  '/:leagueId/groupme/broadcast',
+  requireUser,
+  groupmeBroadcastLimiter,
+  async (req: AuthedRequest, res) => {
+    const leagueId = await requireOwnerLeague(req, res);
+    if (!leagueId) return;
+
+    const kind = typeof req.body?.kind === 'string' ? req.body.kind.trim() : '';
+    if (kind === 'lineup_reminder') {
+      const result = await broadcastLineupReminder(leagueId);
+      if (!result.ok) {
+        res.status(400).json({ error: { message: result.error ?? 'GroupMe broadcast failed' } });
+        return;
+      }
+      res.json({ ok: true });
+      return;
+    }
+
+    if (kind === 'week_scores') {
+      const week = Number(req.body?.week);
+      if (!Number.isInteger(week) || week < 1 || week > 18) {
+        res.status(400).json({ error: { message: 'Valid week (1–18) is required for week scores' } });
+        return;
+      }
+      const result = await broadcastWeekScores(leagueId, week);
+      if (!result.ok) {
+        res.status(400).json({ error: { message: result.error ?? 'GroupMe broadcast failed' } });
+        return;
+      }
+      res.json({ ok: true });
+      return;
+    }
+
+    res.status(400).json({ error: { message: 'kind must be lineup_reminder or week_scores' } });
   }
 );

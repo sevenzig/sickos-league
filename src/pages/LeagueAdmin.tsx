@@ -128,6 +128,10 @@ const LeagueAdmin: React.FC = () => {
   const [groupmeHasToken, setGroupmeHasToken] = useState(false);
   const [savingGroupme, setSavingGroupme] = useState(false);
   const [testingGroupme, setTestingGroupme] = useState(false);
+  const [broadcastingLineup, setBroadcastingLineup] = useState(false);
+  const [broadcastingScores, setBroadcastingScores] = useState(false);
+  const [groupmeScoreWeeks, setGroupmeScoreWeeks] = useState<number[]>([]);
+  const [groupmeScoreWeek, setGroupmeScoreWeek] = useState<number | ''>('');
   const [groupmeMessage, setGroupmeMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -175,6 +179,19 @@ const LeagueAdmin: React.FC = () => {
         setGroupmeBotId(gm.bot_id ?? '');
         setGroupmeBotName(gm.bot_name ?? '');
         setGroupmeHasToken(gm.has_token);
+        if (gm.enabled) {
+          try {
+            const scoreWeeks = await MultiLeagueApi.getLeagueGroupMeScoreWeeks(leagueId);
+            setGroupmeScoreWeeks(scoreWeeks);
+            setGroupmeScoreWeek(scoreWeeks[0] ?? '');
+          } catch {
+            setGroupmeScoreWeeks([]);
+            setGroupmeScoreWeek('');
+          }
+        } else {
+          setGroupmeScoreWeeks([]);
+          setGroupmeScoreWeek('');
+        }
         setGroupmeBotToken('');
       } catch {
         // GroupMe RPC may be missing before migration; ignore
@@ -337,6 +354,34 @@ const LeagueAdmin: React.FC = () => {
       setGroupmeMessage(err instanceof Error ? err.message : 'GroupMe test failed');
     } finally {
       setTestingGroupme(false);
+    }
+  };
+
+  const handleBroadcastLineupReminder = async () => {
+    if (!leagueId) return;
+    try {
+      setBroadcastingLineup(true);
+      setGroupmeMessage(null);
+      await MultiLeagueApi.broadcastLeagueGroupMe(leagueId, 'lineup_reminder');
+      setGroupmeMessage('Lineup reminder sent to GroupMe');
+    } catch (err) {
+      setGroupmeMessage(err instanceof Error ? err.message : 'Lineup reminder failed');
+    } finally {
+      setBroadcastingLineup(false);
+    }
+  };
+
+  const handleBroadcastWeekScores = async () => {
+    if (!leagueId || groupmeScoreWeek === '') return;
+    try {
+      setBroadcastingScores(true);
+      setGroupmeMessage(null);
+      await MultiLeagueApi.broadcastLeagueGroupMe(leagueId, 'week_scores', groupmeScoreWeek);
+      setGroupmeMessage(`Week ${groupmeScoreWeek} scores sent to GroupMe`);
+    } catch (err) {
+      setGroupmeMessage(err instanceof Error ? err.message : 'Week scores send failed');
+    } finally {
+      setBroadcastingScores(false);
     }
   };
 
@@ -954,6 +999,61 @@ const LeagueAdmin: React.FC = () => {
               >
                 {testingGroupme ? 'Sending...' : 'Send test'}
               </Button>
+            </div>
+            <div className="mt-6 pt-4 border-t border-slate-700/60">
+              <h3 className="text-label text-slate-300 mb-1">Send to group</h3>
+              <p className="text-caption text-slate-500 mb-3">
+                Post league-wide messages now. Does not replace scheduled Wed/Sun reminders.
+              </p>
+              <div className="flex flex-wrap items-end gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleBroadcastLineupReminder}
+                  disabled={broadcastingLineup || archivedSeason || !groupmeEnabled}
+                >
+                  {broadcastingLineup ? 'Sending...' : 'Send lineup reminder'}
+                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label htmlFor="adminGroupmeScoreWeek" className="text-label text-slate-400 sr-only">
+                    Week for scores
+                  </label>
+                  <select
+                    id="adminGroupmeScoreWeek"
+                    value={groupmeScoreWeek === '' ? '' : String(groupmeScoreWeek)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setGroupmeScoreWeek(v === '' ? '' : Number(v));
+                    }}
+                    disabled={archivedSeason || !groupmeEnabled || groupmeScoreWeeks.length === 0}
+                    className="rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-slate-200"
+                  >
+                    {groupmeScoreWeeks.length === 0 ? (
+                      <option value="">No scored weeks</option>
+                    ) : (
+                      groupmeScoreWeeks.map((w) => (
+                        <option key={w} value={w}>
+                          Week {w}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={handleBroadcastWeekScores}
+                    disabled={
+                      broadcastingScores ||
+                      archivedSeason ||
+                      !groupmeEnabled ||
+                      groupmeScoreWeek === '' ||
+                      groupmeScoreWeeks.length === 0
+                    }
+                  >
+                    {broadcastingScores ? 'Sending...' : 'Send week scores'}
+                  </Button>
+                </div>
+              </div>
             </div>
             <p role="status" className={`mt-3 text-caption min-h-[1.25rem] ${statusMessageTone(groupmeMessage)}`}>
               {groupmeMessage ?? ''}

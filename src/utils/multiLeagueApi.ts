@@ -1010,6 +1010,37 @@ export class MultiLeagueApi {
     }
   }
 
+  static async getLeagueGroupMeScoreWeeks(leagueId: string): Promise<number[]> {
+    const fullLeagueId = await this.resolveLeagueId(leagueId)
+    const { status, json } = await apiFetch(`/leagues/${fullLeagueId}/groupme/score-weeks`, {
+      method: 'GET',
+    })
+    if (status < 200 || status >= 300) {
+      throw new Error(json.error?.message ?? 'Could not load score weeks')
+    }
+    return Array.isArray(json.weeks) ? json.weeks : []
+  }
+
+  static async broadcastLeagueGroupMe(
+    leagueId: string,
+    kind: 'lineup_reminder' | 'week_scores',
+    week?: number
+  ): Promise<void> {
+    const fullLeagueId = await this.resolveLeagueId(leagueId)
+    const body: { kind: string; week?: number } = { kind }
+    if (kind === 'week_scores') {
+      if (week === undefined) throw new Error('Week is required for week scores')
+      body.week = week
+    }
+    const { status, json } = await apiFetch(`/leagues/${fullLeagueId}/groupme/broadcast`, {
+      method: 'POST',
+      body,
+    })
+    if (status < 200 || status >= 300) {
+      throw new Error(json.error?.message ?? 'GroupMe broadcast failed')
+    }
+  }
+
   static async deleteLeague(leagueId: string): Promise<boolean> {
     const fullLeagueId = await this.resolveLeagueId(leagueId);
     const { data, error } = await db.rpc('delete_league', {

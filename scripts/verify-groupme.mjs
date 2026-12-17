@@ -275,6 +275,29 @@ if (ownerFtId) {
   );
 }
 
+const broadcastForbidden = await api(`/leagues/${leagueId}/groupme/broadcast`, {
+  method: 'POST',
+  body: { kind: 'lineup_reminder' },
+  token: member.token,
+});
+check('broadcast: member cannot send', broadcastForbidden.status === 403);
+
+const broadcastLineup = await api(`/leagues/${leagueId}/groupme/broadcast`, {
+  method: 'POST',
+  body: { kind: 'lineup_reminder' },
+  token: owner.token,
+});
+check(
+  'broadcast: owner lineup reminder',
+  broadcastLineup.status >= 200 && broadcastLineup.status < 300,
+  `status=${broadcastLineup.status}`
+);
+
+const scoreWeeksRes = await api(`/leagues/${leagueId}/groupme/score-weeks`, {
+  token: owner.token,
+});
+check('broadcast: score-weeks list', Array.isArray(scoreWeeksRes.weeks));
+
 const queuedWed = psql(`SELECT enqueue_groupme_lineup_reminder_template(2026, 'lineup_reminder_wed');`);
 check('AC1: wed reminder enqueued when member missing lineup', queuedWed === '1', `queued=${queuedWed}`);
 
