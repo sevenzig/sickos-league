@@ -1,5 +1,5 @@
 import { adminPool } from './db.js';
-import { postGroupMeMessage, renderMessage } from './groupme.js';
+import { buildGroupMePost, postGroupMeMessage } from './groupme.js';
 import { decryptGroupMeToken } from './groupmeCrypto.js';
 
 interface BroadcastBundle {
@@ -36,14 +36,19 @@ async function sendBundle(leagueId: string, bundle: BroadcastBundle): Promise<{ 
     return { ok: false, error: 'GroupMe is not enabled or incomplete for this league' };
   }
 
-  const text = renderMessage(bundle.template, bundle.payload);
+  const post = await buildGroupMePost(leagueId, bundle.template, bundle.payload);
 
   if (process.env.GROUPME_DRY_RUN === '1') {
-    console.log(`[groupme] dry-run broadcast league=${leagueId} template=${bundle.template}:\n${text}`);
+    const mentionNote = post.attachments?.length
+      ? `\n[mentions: ${JSON.stringify(post.attachments)}]`
+      : '';
+    console.log(
+      `[groupme] dry-run broadcast league=${leagueId} template=${bundle.template}:\n${post.text}${mentionNote}`
+    );
     return { ok: true };
   }
 
-  return postGroupMeMessage(cfg.bot_id, cfg.bot_token, text);
+  return postGroupMeMessage(cfg.bot_id, cfg.bot_token, post.text, post.attachments);
 }
 
 export async function broadcastLineupReminder(leagueId: string): Promise<{ ok: boolean; error?: string }> {

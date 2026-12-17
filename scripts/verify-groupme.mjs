@@ -182,6 +182,39 @@ if (nflFmt) {
   console.log('SKIP  nflScheduleFormat.js not built — nfl format checks skipped');
 }
 
+const gmFmt = await import(new URL('../server/dist/groupmeMessageFormat.js', import.meta.url)).catch(
+  () => null
+);
+
+if (gmFmt) {
+  console.log('--- groupme message format ---');
+  const { nflStartCountSegment, formatGroupMeManagerList, formatGroupMeStartCountsBlock } = gmFmt;
+  check(
+    'format: NFL names to 3-letter codes',
+    nflStartCountSegment('Philadelphia×2, Kansas City×1') === 'PHI×2, KC×1'
+  );
+  check(
+    'format: manager list bullets',
+    formatGroupMeManagerList('Alice, Bob', '(none)').includes('• Alice') &&
+      formatGroupMeManagerList('Alice, Bob', '(none)').includes('• Bob')
+  );
+  check(
+    'format: start counts block',
+    formatGroupMeStartCountsBlock('Scott: Philadelphia×1\nPat: Miami×2').includes('PHI×1')
+  );
+  const { formatGroupMeMissingManagerList, buildGroupMeMentionsAttachment } = gmFmt;
+  const missingFmt = formatGroupMeMissingManagerList(
+    [{ display_name: 'Pat', mention_user_id: '12345' }],
+    '(none)'
+  );
+  check('format: missing list @mention', missingFmt.block.includes('@Pat'));
+  const msg = `Still need:\n${missingFmt.block}`;
+  const att = buildGroupMeMentionsAttachment(msg, missingFmt.mentionTexts);
+  check('format: mention attachment loci', att?.user_ids?.[0] === '12345' && att?.loci?.[0]?.[0] >= 0);
+} else {
+  console.log('SKIP  groupmeMessageFormat.js not built');
+}
+
 console.log('--- GroupMe integration ---');
 
 if (!dockerDbRunning()) {
@@ -275,6 +308,19 @@ if (ownerFtId) {
   );
 }
 
+psql(
+  `INSERT INTO groupme_user_links (group_id, sender_id, league_id, user_id, fantasy_team_id)
+   SELECT '12345', 'verify-sender-member', '${leagueId}'::uuid, '${member.userId}'::uuid, ft.id
+   FROM fantasy_teams ft
+   WHERE ft.league_id = '${leagueId}'::uuid AND ft.manager_user_id = '${member.userId}'::uuid
+   ON CONFLICT (group_id, sender_id) DO UPDATE
+     SET user_id = EXCLUDED.user_id, fantasy_team_id = EXCLUDED.fantasy_team_id;`
+);
+const mentionDetail = psql(
+  `SELECT groupme_lineup_missing_managers_detail('${leagueId}'::uuid, 1)::text;`
+);
+check('mentions: linked missing manager has sender_id', mentionDetail.includes('verify-sender-member'));
+
 const broadcastForbidden = await api(`/leagues/${leagueId}/groupme/broadcast`, {
   method: 'POST',
   body: { kind: 'lineup_reminder' },
@@ -320,8 +366,8 @@ if (queuedWed === '1') {
   const gmRender = await import(new URL('../server/dist/groupme.js', import.meta.url)).catch(() => null);
   if (gmRender?.renderMessage) {
     const text = gmRender.renderMessage('lineup_reminder_wed', JSON.parse(payload));
-    check('AC2: rendered text has Lineups saved:', text.includes('Lineups saved:'));
-    check('AC2: rendered text has Still need lineups saved:', text.includes('Still need lineups saved:'));
+    check('AC2: rendered text has Lineups saved block', text.includes('Lineups saved:\n'));
+    check('AC2: rendered text has Still need block', text.includes('Still need lineups saved:\n'));
   } else {
     console.log('SKIP  renderMessage — server not built');
   }

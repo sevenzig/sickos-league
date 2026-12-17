@@ -3,6 +3,7 @@ import { adminPool } from './db.js';
 import { loadNflScheduleGames } from './nflScheduleLoad.js';
 import { formatNflScheduleReply, parseNflWeek } from './nflScheduleFormat.js';
 import { buildPublicLeagueUrl } from './publicAppUrl.js';
+import { dbTeamNameToDisplayAbbr } from './nflEspn.js';
 import { parseTeamTokens, resolveTeamInput } from './groupmeTeamResolver.js';
 
 const NFL_SEASON_YEAR = Number(process.env.NFL_SEASON_YEAR || 2026);
@@ -170,7 +171,8 @@ export async function buildRosterReply(fantasyTeamId: string, leagueId: string):
   const startMap = new Map(startRows.map((r: { abbr: string; cnt: number }) => [r.abbr, r.cnt]));
   const rosterLines = roster.map((r: { abbr: string }) => {
     const cnt = startMap.get(r.abbr) ?? 0;
-    return `${r.abbr} (starts×${cnt})`;
+    const code = dbTeamNameToDisplayAbbr(r.abbr);
+    return `${code} (starts×${cnt})`;
   });
 
   const { rows: lineupRow } = await adminPool.query(
@@ -184,7 +186,7 @@ export async function buildRosterReply(fantasyTeamId: string, leagueId: string):
       `SELECT name FROM teams WHERE uuid_id = ANY($1::uuid[]) ORDER BY name`,
       [ids]
     );
-    const names = abbrs.map((a: { name: string }) => a.name).join(', ');
+    const names = abbrs.map((a: { name: string }) => dbTeamNameToDisplayAbbr(a.name)).join(', ');
     startersNote = `Week ${openWeek} starters: ${names || '(empty)'}`;
   }
 
@@ -282,6 +284,7 @@ export async function buildLineupReply(fantasyTeamId: string, leagueId: string):
     [ids, week]
   );
   const lines = starters.map((r: { abbr: string; game_time: Date | null }) => {
+    const code = dbTeamNameToDisplayAbbr(r.abbr);
     const gt = r.game_time
       ? new Date(r.game_time).toLocaleString('en-US', {
           timeZone: 'America/New_York',
@@ -291,7 +294,7 @@ export async function buildLineupReply(fantasyTeamId: string, leagueId: string):
           timeZoneName: 'short',
         })
       : 'kickoff TBD';
-    return `${r.abbr} — ${gt}`;
+    return `${code} — ${gt}`;
   });
   return `Week ${week} starters:\n${lines.join('\n') || '(empty)'}`;
 }
