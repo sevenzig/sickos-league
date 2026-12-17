@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>League admin — tabbed commissioner panel · 17 Dec 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+          },
+          fontSize: {
+            display: ['2.25rem', { lineHeight: '1.15', fontWeight: '700', letterSpacing: '-0.02em' }],
+            title: ['1.5rem', { lineHeight: '1.25', fontWeight: '700' }],
+            heading: ['1.125rem', { lineHeight: '1.4', fontWeight: '600' }],
+            body: ['1rem', { lineHeight: '1.5', fontWeight: '400' }],
+            label: ['0.875rem', { lineHeight: '1.4', fontWeight: '500' }],
+            caption: ['0.75rem', { lineHeight: '1.35', fontWeight: '500' }],
+          },
+          colors: {
+            background: 'hsl(222 47% 11%)',
+            foreground: 'hsl(210 40% 98%)',
+            primary: { DEFAULT: 'hsl(217 91% 60%)', foreground: 'hsl(210 40% 98%)' },
+            ring: 'hsl(217 91% 60%)',
+            success: 'hsl(142 71% 45%)',
+            warning: 'hsl(48 96% 53%)',
+            danger: 'hsl(0 72% 51%)',
+          },
+          borderRadius: { panel: '1rem' },
+          boxShadow: { panel: '0 10px 30px -10px rgba(0,0,0,0.45)' },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+    .panel {
+      background: linear-gradient(145deg, rgb(30 41 59 / 0.96), rgb(15 23 42 / 0.98));
+      border: 1px solid rgb(51 65 85 / 0.55);
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px -10px rgba(0,0,0,0.45);
+    }
+    .panel-danger {
+      background: hsl(0 72% 51% / 0.06);
+      border: 1px solid hsl(0 72% 51% / 0.35);
+      border-radius: 1rem;
+    }
+    .variant-tab[aria-selected="true"] {
+      background: hsl(217 91% 60%);
+      color: white;
+    }
+    .admin-tab[aria-selected="true"] {
+      background: hsl(217 91% 60%);
+      color: hsl(210 40% 98%);
+    }
+    .btn-primary {
+      background: hsl(217 91% 60%);
+      color: white;
+      font-weight: 500;
+      border-radius: 0.375rem;
+      height: 2.75rem;
+      padding: 0 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+    .btn-secondary {
+      border: 1px solid rgb(71 85 105);
+      color: rgb(226 232 240);
+      background: transparent;
+      border-radius: 0.375rem;
+      height: 2.75rem;
+      padding: 0 1rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .btn-destructive {
+      background: hsl(0 72% 51%);
+      color: white;
+      font-weight: 500;
+      border-radius: 0.375rem;
+      height: 2.75rem;
+      padding: 0 1rem;
+    }
+    .focus-ring:focus-visible {
+      outline: 2px solid hsl(217 91% 60%);
+      outline-offset: 2px;
+    }
+    .phone-shell {
+      width: 390px;
+      max-width: 100%;
+      margin-inline: auto;
+      border: 8px solid #020617;
+      border-radius: 28px;
+      overflow: hidden;
+      background: hsl(222 47% 11%);
+    }
+    .phone-shell.is-full { width: 100%; border: 0; border-radius: 0; }
+    @media (max-width: 639px) { .phone-shell { border: 0; border-radius: 0; width: 100%; } }
+    .admin-tablist {
+      display: inline-flex;
+      max-width: 100%;
+      overflow-x: auto;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+      border-radius: 9999px;
+      background: rgb(51 65 85 / 0.35);
+    }
+    .admin-tab {
+      flex-shrink: 0;
+      border-radius: 9999px;
+      padding: 0.375rem 1rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+      color: rgb(148 163 184);
+      white-space: nowrap;
+    }
+    .admin-tab:hover:not([aria-selected="true"]) { color: white; }
+    .slot-filled { border-color: hsl(142 71% 45% / 0.35); background: hsl(142 71% 45% / 0.05); }
+    .slot-empty { border-color: rgb(71 85 105); background: rgb(30 41 59 / 0.35); }
+    [hidden] { display: none !important; }
+    .legacy-stack .ghost-panel {
+      border: 1px dashed rgb(71 85 105 / 0.6);
+      border-radius: 0.75rem;
+      padding: 1rem;
+      color: rgb(148 163 184);
+      font-size: 0.75rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body class="bg-background text-foreground min-h-screen antialiased">
+  <header class="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-40 px-4 sm:px-6 py-4">
+    <p class="text-caption uppercase tracking-widest text-primary mb-1">Design mock · not shipped</p>
+    <h1 class="text-title text-slate-50">League admin — tabbed commissioner panel</h1>
+    <p class="text-caption text-slate-500 mt-1 max-w-3xl">
+      Proposed single-route admin with pill tabs matching <code class="text-slate-400">LeagueHeader</code> / standings calm language.
+      Compare <strong class="text-slate-300">A · Tabbed</strong> vs <strong class="text-slate-300">B · Legacy scroll</strong> (today’s stacking).
+      Serve: <code class="text-slate-400">cd design-test && python3 -m http.server 8765</code>
+    </p>
+    <div class="mt-4 flex flex-wrap gap-4 items-center">
+      <label class="flex items-center gap-2 text-label text-slate-400 cursor-pointer">
+        <input type="checkbox" id="phone-toggle" class="rounded border-slate-600" />
+        Phone frame (390px)
+      </label>
+      <label class="flex items-center gap-2 text-label text-slate-400 cursor-pointer">
+        <input type="checkbox" id="phase-toggle" class="rounded border-slate-600" />
+        Pre-draft phase (hide Lineups tab cue)
+      </label>
+    </div>
+    <div class="flex flex-wrap gap-1 p-1 rounded-2xl bg-slate-800/50 border border-slate-700/40 mt-4" role="tablist" aria-label="Layout variant" id="layout-tabs">
+      <button type="button" role="tab" class="variant-tab focus-ring rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-layout="tabbed" aria-selected="true">A · Tabbed</button>
+      <button type="button" role="tab" class="variant-tab focus-ring rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-layout="legacy" aria-selected="false">B · Legacy scroll</button>
+    </div>
+    <p id="layout-blurb" class="text-caption text-slate-500 mt-2 max-w-3xl"></p>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+    <div id="phone-wrap" class="phone-shell shadow-xl p-3 sm:p-4">
+      <div id="admin-canvas"></div>
+    </div>
+
+    <aside class="mt-10 grid sm:grid-cols-2 gap-4 text-caption text-slate-500">
+      <div class="panel p-4">
+        <h2 class="text-label text-slate-200 mb-2">Tab map (A)</h2>
+        <ul class="space-y-1 list-disc pl-4">
+          <li><strong class="text-slate-400">Overview</strong> — status strip, danger zone (delete league)</li>
+          <li><strong class="text-slate-400">Teams</strong> — slots + members</li>
+          <li><strong class="text-slate-400">Draft</strong> — settings + start controls</li>
+          <li><strong class="text-slate-400">Schedule</strong> — randomize, manual grid, playoffs</li>
+          <li><strong class="text-slate-400">Lineups</strong> — commissioner overrides (in-season)</li>
+          <li><strong class="text-slate-400">Season</strong> — RS length, playoff size, tiebreaker</li>
+          <li><strong class="text-slate-400">Invite</strong> — join link + rotate/revoke</li>
+          <li><strong class="text-slate-400">GroupMe</strong> — bot integration</li>
+        </ul>
+      </div>
+      <div class="panel p-4">
+        <h2 class="text-label text-slate-200 mb-2">Ship notes</h2>
+        <p>One <code class="text-slate-400">h1</code> per page; each visible tab panel gets an <code class="text-slate-400">h2</code>. Danger zone only on <strong class="text-slate-400">Overview</strong> (not on every tab). Optional <code class="text-slate-400">?tab=schedule</code> deep link. Primary action is per-tab (not global Randomize in header).</p>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const LEAGUE = {
+      name: 'Sickos League',
+      season: 2026,
+      teams: 6,
+      maxTeams: 8,
+      members: 7,
+      starters: 4,
+      draftMode: 'async',
+      draftAt: 'Aug 24, 2026 8:00 PM',
+      draftStatus: 'pending',
+      joinStatus: 'active',
+      joinCode: 'SICK2026',
+    };
+
+    const TEAM_SLOTS = [
+      { n: 1, name: 'Scott Thurston', filled: true },
+      { n: 2, name: 'Max Athorn', filled: true },
+      { n: 3, name: 'Devin Jones', filled: true },
+      { n: 4, name: 'Jacob Frush', filled: true },
+      { n: 5, name: 'Paul Nikstad', filled: true },
+      { n: 6, name: 'Anthony Meehl', filled: true },
+      { n: 7, name: null, filled: false },
+      { n: 8, name: null, filled: false },
+    ];
+
+    const ADMIN_TABS = [
+      { id: 'overview', label: 'Overview' },
+      { id: 'teams', label: 'Teams' },
+      { id: 'draft', label: 'Draft' },
+      { id: 'schedule', label: 'Schedule' },
+      { id: 'lineups', label: 'Lineups', inSeason: true },
+      { id: 'season', label: 'Season' },
+      { id: 'invite', label: 'Invite' },
+      { id: 'groupme', label: 'GroupMe' },
+    ];
+
+    const BLURBS = {
+      tabbed: 'League-header chrome + horizontal admin tabs. One primary CTA per tab. Danger zone on Overview tab only.',
+      legacy: 'Abbreviated wireframe of shipped layout: long vertical stack, Randomize in header, KPI row, mixed section order.',
+    };
+
+    let layout = 'tabbed';
+    let adminTab = 'overview';
+    let phoneFrame = false;
+    let preDraft = false;
+
+    function badge(text, tone) {
+      const tones = {
+        primary: 'bg-primary/20 text-blue-300 border border-blue-500/30',
+        success: 'bg-success/15 text-emerald-400 border border-emerald-500/30',
+        warning: 'bg-warning/15 text-amber-300 border border-amber-500/30',
+      };
+      return `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-caption font-semibold ${tones[tone] || tones.primary}">${text}</span>`;
+    }
+
+    function panel(title, body, extra = '') {
+      return `
+        <section class="panel p-4 sm:p-5">
+          <h2 class="text-heading text-slate-50 mb-3">${title}</h2>
+          ${body}
+          ${extra}
+        </section>`;
+    }
+
+    function overviewPanel() {
+      return panel('Overview', `
+        <p class="text-label text-slate-400 mb-4">Quick commissioner readout — details live on other tabs.</p>
+        <dl class="grid grid-cols-2 gap-3 text-caption">
+          <div class="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+            <dt class="text-slate-500">Teams</dt>
+            <dd class="text-slate-100 font-semibold tabular-nums">${LEAGUE.teams}/${LEAGUE.maxTeams}</dd>
+          </div>
+          <div class="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+            <dt class="text-slate-500">Draft</dt>
+            <dd class="text-slate-100 font-semibold">Pending · Async</dd>
+          </div>
+          <div class="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+            <dt class="text-slate-500">Invite</dt>
+            <dd class="text-slate-100 font-semibold">${LEAGUE.joinStatus === 'active' ? 'Active' : 'None'}</dd>
+          </div>
+          <div class="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+            <dt class="text-slate-500">Starters / week</dt>
+            <dd class="text-slate-100 font-semibold tabular-nums">${LEAGUE.starters}</dd>
+          </div>
+        </dl>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="button" class="btn-secondary focus-ring text-label" data-jump="invite">Manage invite</button>
+          <button type="button" class="btn-secondary focus-ring text-label" data-jump="draft">Open draft tab</button>
+        </div>
+      `) + dangerZone();
+    }
+
+    function teamsPanel() {
+      const rows = TEAM_SLOTS.map((s) => `
+        <div class="flex items-center justify-between gap-3 border rounded-lg p-3 ${s.filled ? 'slot-filled' : 'slot-empty'}">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-8 h-8 rounded-full flex items-center justify-center text-caption font-bold ${s.filled ? 'bg-success text-white' : 'bg-slate-600 text-slate-300'}">${s.n}</span>
+            <span class="text-label text-slate-200 truncate">${s.filled ? s.name : 'Open slot'}</span>
+          </div>
+          ${s.filled ? badge('Joined', 'success') : badge('Empty', 'warning')}
+        </div>
+      `).join('');
+      return panel('Teams & members', `
+        <p class="text-label text-slate-400 mb-4">${LEAGUE.teams}/${LEAGUE.maxTeams} slots · ${LEAGUE.members} league members</p>
+        <div class="space-y-2 mb-6">${rows}</div>
+        <h3 class="text-label font-semibold text-slate-300 mb-2">Members</h3>
+        <ul class="text-label text-slate-400 space-y-1">
+          <li class="flex justify-between"><span>Scott Thurston</span><span class="text-slate-500">Commissioner</span></li>
+          <li class="flex justify-between"><span>Max Athorn</span><span class="text-slate-500">Manager</span></li>
+          <li class="flex justify-between"><span>+5 managers</span><button type="button" class="text-primary text-caption focus-ring rounded">View all</button></li>
+        </ul>
+      `);
+    }
+
+    function draftPanel() {
+      return panel('Draft', `
+        <p class="text-label text-slate-400 mb-4">Settings and start controls in one place (no split panels).</p>
+        <div class="grid sm:grid-cols-2 gap-4 mb-4">
+          <label class="block">
+            <span class="text-label text-slate-400 block mb-1">Mode</span>
+            <select class="w-full rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-label text-slate-200 focus-ring">
+              <option>Async</option><option>Live</option><option>Offline</option>
+            </select>
+          </label>
+          <label class="block">
+            <span class="text-label text-slate-400 block mb-1">Pick timer</span>
+            <select class="w-full rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-label text-slate-200 focus-ring">
+              <option>90 seconds</option><option>60 seconds</option>
+            </select>
+          </label>
+        </div>
+        <p class="text-caption text-slate-500 mb-4">Draft date: ${LEAGUE.draftAt}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-primary focus-ring">Start draft</button>
+          <button type="button" class="btn-secondary focus-ring text-label">Set pick order</button>
+        </div>
+      `);
+    }
+
+    function schedulePanel() {
+      return panel('Schedule', `
+        <p class="text-label text-slate-400 mb-4">All schedule actions live here — not in the page header.</p>
+        <button type="button" class="btn-primary focus-ring mb-2">Randomize schedule</button>
+        <p class="text-caption text-amber-400 mb-4">Requires 8 fantasy teams (currently ${LEAGUE.teams}/8).</p>
+        <p class="text-caption text-slate-500">Weeks 1–14, four games per week. Locked after finalize or when scores exist.</p>
+      `);
+    }
+
+    function lineupsPanel() {
+      return panel('Weekly lineups', `
+        <div class="flex flex-wrap items-end gap-3 mb-4">
+          <label class="block">
+            <span class="text-label text-slate-400 block mb-1">Week</span>
+            <select class="rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-label text-slate-200 focus-ring">
+              <option>Week 3</option><option>Week 2</option>
+            </select>
+          </label>
+          ${badge('Unlocked', 'warning')}
+        </div>
+        <div class="rounded-lg border border-slate-700/50 bg-slate-900/30 p-3 text-caption text-slate-400">
+          Per-team NFL starter grid + override save (commissioner) — same as shipped <code class="text-slate-500">CommissionerLineups</code>, isolated tab.
+        </div>
+        <div class="mt-4">
+          <button type="button" class="btn-primary focus-ring">Finalize week</button>
+        </div>
+      `);
+    }
+
+    function seasonPanel() {
+      return panel('Season rules', `
+        <div class="grid sm:grid-cols-2 gap-4">
+          <label class="block">
+            <span class="text-label text-slate-400 block mb-1">Regular season ends</span>
+            <select class="w-full rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-label focus-ring"><option>Week 14</option></select>
+          </label>
+          <label class="block">
+            <span class="text-label text-slate-400 block mb-1">Playoff teams</span>
+            <select class="w-full rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-label focus-ring"><option>4 teams</option></select>
+          </label>
+          <label class="block sm:col-span-2">
+            <span class="text-label text-slate-400 block mb-1">Standings tiebreaker</span>
+            <select class="w-full rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-label focus-ring"><option>Wins, then points</option></select>
+          </label>
+        </div>
+        <div class="mt-4">
+          <button type="button" class="btn-primary focus-ring">Save season settings</button>
+        </div>
+      `);
+    }
+
+    function invitePanel() {
+      return panel('Invite', `
+        <div class="flex items-center gap-2 mb-2">${badge('Active', 'success')}</div>
+        <p class="text-label text-slate-400 mb-3">One link until revoke, draft start, or league full.</p>
+        <div class="flex flex-col sm:flex-row gap-2 mb-3">
+          <input readonly class="flex-1 font-mono text-sm rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 text-slate-300 focus-ring" value="https://badqb.space/invite/${LEAGUE.joinCode}" />
+          <button type="button" class="btn-secondary focus-ring text-label">Copy link</button>
+        </div>
+        <p class="text-caption text-slate-500 font-mono mb-4">Code: ${LEAGUE.joinCode}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-primary focus-ring">Rotate</button>
+          <button type="button" class="btn-secondary focus-ring text-label">Revoke</button>
+        </div>
+      `);
+    }
+
+    function groupmePanel() {
+      return panel('GroupMe', `
+        <label class="flex items-center gap-2 text-label text-slate-300 mb-4 cursor-pointer">
+          <input type="checkbox" checked class="rounded border-slate-600 focus-ring" />
+          Enable GroupMe for this league
+        </label>
+        <div class="grid sm:grid-cols-2 gap-3 mb-4">
+          <label class="block"><span class="text-label text-slate-400 block mb-1">Group id</span><input class="w-full font-mono text-sm rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 focus-ring" /></label>
+          <label class="block"><span class="text-label text-slate-400 block mb-1">Bot id</span><input class="w-full font-mono text-sm rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 focus-ring" /></label>
+          <label class="block sm:col-span-2"><span class="text-label text-slate-400 block mb-1">Bot access token</span><input type="password" class="w-full font-mono text-sm rounded-md border border-slate-600 bg-slate-900/80 px-3 py-2 focus-ring" autocomplete="off" /></label>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-primary focus-ring">Save GroupMe</button>
+          <button type="button" class="btn-secondary focus-ring text-label">Send test</button>
+        </div>
+      `);
+    }
+
+    const PANELS = {
+      overview: overviewPanel,
+      teams: teamsPanel,
+      draft: draftPanel,
+      schedule: schedulePanel,
+      lineups: lineupsPanel,
+      season: seasonPanel,
+      invite: invitePanel,
+      groupme: groupmePanel,
+    };
+
+    function adminHeader() {
+      return `
+        <header class="mb-6">
+          <p class="text-caption font-semibold uppercase tracking-widest text-primary mb-2">Season ${LEAGUE.season}</p>
+          <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+            <div>
+              <h1 class="text-display sm:text-4xl font-bold tracking-tight text-white text-balance">${LEAGUE.name}</h1>
+              <p class="text-label text-slate-400 mt-1 flex flex-wrap items-center gap-2">Commissioner ${badge('Admin', 'primary')}</p>
+            </div>
+            <a href="#" class="text-label text-slate-400 hover:text-white underline decoration-slate-600 underline-offset-4 focus-ring rounded-md">View league →</a>
+          </div>
+        </header>`;
+    }
+
+    function adminTabBar() {
+      const tabs = ADMIN_TABS.filter((t) => !preDraft || !t.inSeason);
+      if (!tabs.some((t) => t.id === adminTab)) adminTab = 'overview';
+      return `
+        <div class="admin-tablist mb-4 focus-ring" role="tablist" aria-label="Commissioner sections">
+          ${tabs.map((t) => `
+            <button type="button" role="tab" class="admin-tab focus-ring" data-admin-tab="${t.id}" aria-selected="${adminTab === t.id}" aria-controls="panel-${t.id}" id="tab-${t.id}">
+              ${t.label}${t.inSeason && !preDraft ? '' : ''}
+            </button>
+          `).join('')}
+        </div>`;
+    }
+
+    function dangerZone() {
+      return `
+        <section class="panel-danger p-4 sm:p-5 mt-6" aria-labelledby="danger-heading">
+          <h2 id="danger-heading" class="text-heading text-danger mb-2">Danger zone</h2>
+          <p class="text-label text-slate-400 mb-3">Permanently delete this league and all data.</p>
+          <button type="button" class="btn-destructive focus-ring">Delete league</button>
+        </section>`;
+    }
+
+    function renderTabbed() {
+      const panelHtml = PANELS[adminTab] ? PANELS[adminTab]() : '';
+      return `
+        <div class="space-y-4">
+          ${adminHeader()}
+          ${adminTabBar()}
+          <div role="tabpanel" id="panel-${adminTab}" aria-labelledby="tab-${adminTab}" tabindex="0">
+            ${panelHtml}
+          </div>
+        </div>`;
+    }
+
+    function renderLegacy() {
+      return `
+        <div class="legacy-stack space-y-4 text-left">
+          <nav class="text-caption text-slate-500">My Leagues → ${LEAGUE.name} → Admin</nav>
+          <div class="flex flex-wrap justify-between gap-2">
+            <h1 class="text-title text-slate-50">${LEAGUE.name} — Admin</h1>
+            <div class="flex gap-2">
+              <button type="button" class="btn-secondary focus-ring text-label">View League</button>
+              <button type="button" class="btn-primary focus-ring text-label">Randomize schedule</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            ${['6/8 Teams', '4 Starters', '7 Members', 'Draft TBD'].map((t) => `<div class="panel p-3 text-center text-caption text-slate-400">${t}</div>`).join('')}
+          </div>
+          ${['Team management', 'Draft settings', 'Draft controls', 'Members', 'Weekly lineups', 'Regular season + playoffs', 'League settings + GroupMe + Join code'].map((t) => `<div class="ghost-panel">${t}</div>`).join('')}
+          ${dangerZone()}
+          <p class="text-caption text-center text-slate-600">↑ long scroll, mixed priorities (shipped layout sketch)</p>
+        </div>`;
+    }
+
+    function render() {
+      const canvas = document.getElementById('admin-canvas');
+      const wrap = document.getElementById('phone-wrap');
+      wrap.classList.toggle('is-full', !phoneFrame);
+      document.getElementById('layout-blurb').textContent = BLURBS[layout] || '';
+      canvas.innerHTML = layout === 'tabbed' ? renderTabbed() : renderLegacy();
+      bindAdminEvents();
+    }
+
+    function bindAdminEvents() {
+      document.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          adminTab = btn.getAttribute('data-admin-tab');
+          render();
+        });
+      });
+      document.querySelectorAll('[data-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          adminTab = btn.getAttribute('data-jump');
+          layout = 'tabbed';
+          document.querySelectorAll('#layout-tabs [role="tab"]').forEach((t) => {
+            t.setAttribute('aria-selected', t.getAttribute('data-layout') === 'tabbed');
+          });
+          render();
+        });
+      });
+    }
+
+    document.querySelectorAll('#layout-tabs [role="tab"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        layout = btn.getAttribute('data-layout');
+        document.querySelectorAll('#layout-tabs [role="tab"]').forEach((t) => {
+          t.setAttribute('aria-selected', t === btn);
+        });
+        render();
+      });
+    });
+
+    document.getElementById('phone-toggle').addEventListener('change', (e) => {
+      phoneFrame = e.target.checked;
+      render();
+    });
+
+    document.getElementById('phase-toggle').addEventListener('change', (e) => {
+      preDraft = e.target.checked;
+      render();
+    });
+
+    document.getElementById('layout-blurb').textContent = BLURBS.tabbed;
+    render();
+  </script>
+</body>
+</html>

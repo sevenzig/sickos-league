@@ -20,6 +20,7 @@ import {
   TableCell,
   EmptyState,
 } from '../components/ui';
+import AdminNflWeekReference from '../components/admin/AdminNflWeekReference';
 
 interface ImportHistoryItem {
   week: number;
@@ -74,7 +75,6 @@ export default function AdminImport() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedWeek, setSelectedWeek] = useState<number>(1);
   const [selectedSeason, setSelectedSeason] = useState<number>(CURRENT_SEASON);
-  const [finalizeWeek, setFinalizeWeek] = useState<number>(1);
   const [isImporting, setIsImporting] = useState(false);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -95,7 +95,6 @@ export default function AdminImport() {
           const maxWeek = Math.max(...history.map((item) => item.week));
           const next = Math.min(18, maxWeek + 1);
           setSelectedWeek(next);
-          setFinalizeWeek(maxWeek);
           setShowHistory(true);
         }
       } catch {
@@ -130,7 +129,6 @@ export default function AdminImport() {
         setSelectedFile(null);
         const fileInput = document.getElementById('csv-file') as HTMLInputElement;
         if (fileInput) fileInput.value = '';
-        setFinalizeWeek(selectedWeek);
         setSelectedWeek(Math.min(18, selectedWeek + 1));
       }
     } catch (error) {
@@ -152,7 +150,7 @@ export default function AdminImport() {
     setFinalizeResult(null);
     setFinalizeError(null);
     try {
-      const result = await platformFinalizeWeek(finalizeWeek, selectedSeason);
+      const result = await platformFinalizeWeek(selectedWeek, selectedSeason);
       setFinalizeResult(result);
     } catch (error) {
       setFinalizeError(error instanceof Error ? error.message : 'Finalize failed');
@@ -177,14 +175,11 @@ export default function AdminImport() {
       <PageChrome title="CSV Import" />
 
       <Panel>
-        <h2 className="text-heading text-slate-50 mb-2">Import Weekly Data</h2>
+        <h2 className="text-heading text-slate-50 mb-2">Week &amp; season</h2>
         <p className="text-caption text-slate-400 mb-5">
-          Uploading a CSV writes game stats and immediately locks lineups / persists
-          matchup scores for every league in the selected season. CSV SeasonID must
-          match the season below or import aborts. Standings and the W/L/T chart
-          update from that finalize step.
+          Used for CSV import, finalize, and the NFL reference panel below.
         </p>
-        <div className="space-y-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div>
             <label
               htmlFor="season-input"
@@ -202,7 +197,6 @@ export default function AdminImport() {
               className="flex h-11 w-full rounded-md border border-slate-700 bg-slate-900/80 px-3 py-2 text-label text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50"
             />
           </div>
-
           <div>
             <label
               htmlFor="week-select"
@@ -223,7 +217,20 @@ export default function AdminImport() {
               ))}
             </select>
           </div>
+        </div>
+      </Panel>
 
+      <AdminNflWeekReference week={selectedWeek} season={selectedSeason} />
+
+      <Panel>
+        <h2 className="text-heading text-slate-50 mb-2">Import Weekly Data</h2>
+        <p className="text-caption text-slate-400 mb-5">
+          Uploading a CSV for week <strong className="text-slate-300">{selectedWeek}</strong>{' '}
+          writes game stats and immediately locks lineups / persists matchup scores for every league
+          in season <strong className="text-slate-300">{selectedSeason}</strong>. CSV SeasonID must
+          match the season above or import aborts.
+        </p>
+        <div className="space-y-5">
           <div>
             <label
               htmlFor="csv-file"
@@ -305,34 +312,13 @@ export default function AdminImport() {
       <Panel>
         <h2 className="text-heading text-slate-50 mb-2">Finalize Week</h2>
         <p className="text-caption text-slate-400 mb-5">
-          Re-run lock + score persist for a week that already has CSV data (e.g. after
-          a prior import that did not finalize, or after fixing lineups). Idempotent.
+          Re-run lock + score persist for week{' '}
+          <strong className="text-slate-300">{selectedWeek}</strong> when CSV data is already loaded
+          (e.g. after fixing lineups). Idempotent.
         </p>
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-          <div className="flex-1">
-            <label
-              htmlFor="finalize-week-select"
-              className="block text-caption font-bold text-slate-400 uppercase tracking-wider mb-2"
-            >
-              Week
-            </label>
-            <select
-              id="finalize-week-select"
-              value={finalizeWeek}
-              onChange={(e) => setFinalizeWeek(parseInt(e.target.value))}
-              className="flex h-11 w-full rounded-md border border-slate-700 bg-slate-900/80 px-3 py-2 text-label text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-            >
-              {Array.from({ length: 18 }, (_, i) => i + 1).map((week) => (
-                <option key={week} value={week} className="bg-slate-800">
-                  Week {week}
-                </option>
-              ))}
-            </select>
-          </div>
-          <Button onClick={handleFinalize} disabled={isFinalizing || isImporting}>
-            {isFinalizing ? 'Finalizing…' : `Finalize Week ${finalizeWeek}`}
-          </Button>
-        </div>
+        <Button onClick={handleFinalize} disabled={isFinalizing || isImporting}>
+          {isFinalizing ? 'Finalizing…' : `Finalize Week ${selectedWeek}`}
+        </Button>
 
         {finalizeError && (
           <Alert variant="error" className="mt-5">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { MultiLeagueApi, FantasyTeam, LeagueMatchup, LeagueJoinCodeInfo } from '../utils/multiLeagueApi';
 import { seasonMaxWeek, playoffEndWeek, type PlayoffTeams, type RegularSeasonWeeks } from '../utils/season';
 import { getLeagueUrl, getInviteUrl } from '../utils/urlUtils';
@@ -8,9 +8,33 @@ import CommissionerLineups from '../components/league/CommissionerLineups';
 import DraftControls from '../components/league/DraftControls';
 import DraftSettingsEditor from '../components/league/DraftSettingsEditor';
 import MemberManagement from '../components/league/MemberManagement';
-import { Panel, Button, Badge, Input, Select } from '@/components/ui';
+import { Panel, Button, Badge, Input, Select, Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui';
 import { isArchivedSeason } from '../utils/isArchivedSeason';
 import ArchivedSeasonBanner from '../components/league/ArchivedSeasonBanner';
+
+const ADMIN_TABS = [
+  'overview',
+  'teams',
+  'draft',
+  'schedule',
+  'lineups',
+  'season',
+  'invite',
+  'groupme',
+] as const;
+
+type AdminTab = (typeof ADMIN_TABS)[number];
+
+function isAdminTab(value: string | null): value is AdminTab {
+  return ADMIN_TABS.includes(value as AdminTab);
+}
+
+function statusMessageTone(message: string | null): string {
+  if (!message) return 'text-slate-400';
+  const lower = message.toLowerCase();
+  if (lower.includes('fail') || lower.includes('required')) return 'text-red-400';
+  return 'text-green-400';
+}
 
 interface LeagueDetails {
   id: string;
@@ -58,6 +82,24 @@ function gridFromSchedule(rows: LeagueMatchup[], weeks = 7): ManualPair[][] {
 const LeagueAdmin: React.FC = () => {
   const { leagueId } = useParams<{ leagueId: string }>();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const adminTab: AdminTab = isAdminTab(tabParam) ? tabParam : 'overview';
+
+  const setAdminTab = (tab: AdminTab) => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (tab === 'overview') {
+          next.delete('tab');
+        } else {
+          next.set('tab', tab);
+        }
+        return next;
+      },
+      { replace: true }
+    );
+  };
   const [league, setLeague] = useState<LeagueDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -207,9 +249,7 @@ const LeagueAdmin: React.FC = () => {
       setGeneratingSchedule(true);
       setError(null);
 
-      console.log('Generating schedule for league:', leagueId);
-      const result = await MultiLeagueApi.generateSchedule(leagueId);
-      console.log('Schedule generation result:', result);
+      await MultiLeagueApi.generateSchedule(leagueId);
 
       setScheduleGenerated(true);
       const rows = await MultiLeagueApi.getLeagueSchedule(leagueId).catch(() => [] as LeagueMatchup[]);
@@ -422,495 +462,505 @@ const LeagueAdmin: React.FC = () => {
       ? 'Schedule generation requires 8 fantasy teams'
       : `Randomizes weeks 1–${regularSeasonWeeks}. If you skip this, the schedule is created when the draft starts.`;
 
+  const draftStatusLabel =
+    league.draft_status === 'complete'
+      ? 'Complete'
+      : league.draft_status === 'in_progress'
+        ? 'In progress'
+        : 'Pending';
+
+  const draftModeLabel =
+    league.draft_mode === 'live' ? 'Live' : league.draft_mode === 'offline' ? 'Offline' : 'Async';
+
+  const joinStatusLabel =
+    joinCodeInfo?.status === 'active'
+      ? 'Active'
+      : joinCodeInfo?.status === 'expired'
+        ? 'Expired'
+        : 'None';
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {archivedSeason && <ArchivedSeasonBanner />}
 
-      {/* Header */}
-      <div>
-        <nav className="flex items-center space-x-2 text-label text-slate-400 mb-4">
-          <Link to="/my-leagues" className="hover:text-slate-300">My Leagues</Link>
-          <span>→</span>
-          <Link to={getLeagueUrl(league.id)} className="hover:text-slate-300">{league.name}</Link>
-          <span>→</span>
-          <span className="text-slate-300">Admin</span>
-        </nav>
+      <header>
+        <p className="text-caption font-semibold uppercase tracking-widest text-blue-400 mb-2">
+          Season {league.season}
+        </p>
+        <div className="flex flex-wrap items-end justify-between gap-4 mb-2">
+          <h1 className="text-display sm:text-5xl font-bold tracking-tight text-white text-balance">
+            {league.name}
+          </h1>
+          <Link
+            to={getLeagueUrl(league.id)}
+            className="text-slate-400 hover:text-white underline decoration-slate-600 underline-offset-4 text-label transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background rounded-md"
+          >
+            View league →
+          </Link>
+        </div>
+        <p className="text-label text-slate-400 flex flex-wrap items-center gap-2">
+          Commissioner
+          <Badge variant="primary">Admin</Badge>
+        </p>
+      </header>
 
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-display text-slate-50">{league.name} — Admin</h1>
-            <div className="flex items-center gap-3 mt-2">
-              <span className="text-body text-slate-400">Season {league.season}</span>
-              <Badge variant="primary">Commissioner</Badge>
-            </div>
-          </div>
+      {error && (
+        <div className="bg-red-900/20 border border-red-700 rounded-lg p-4" role="alert">
+          <p className="text-red-400">{error}</p>
+        </div>
+      )}
 
-          <div className="flex flex-col items-end gap-1">
-            <div className="flex gap-3">
-              <Button asChild variant="secondary">
-                <Link to={getLeagueUrl(league.id)}>View League</Link>
+      {scheduleGenerated && adminTab === 'schedule' && (
+        <div className="bg-green-900/20 border border-green-700 rounded-lg p-4" role="status">
+          <p className="text-green-400 font-medium">Schedule saved successfully.</p>
+        </div>
+      )}
+
+      <Tabs
+        value={adminTab}
+        onValueChange={(value) => {
+          if (isAdminTab(value)) setAdminTab(value);
+        }}
+      >
+        <TabsList className="w-full max-w-full justify-start" aria-label="Commissioner sections">
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="teams">Teams</TabsTrigger>
+          <TabsTrigger value="draft">Draft</TabsTrigger>
+          <TabsTrigger value="schedule">Schedule</TabsTrigger>
+          <TabsTrigger value="lineups">Lineups</TabsTrigger>
+          <TabsTrigger value="season">Season</TabsTrigger>
+          <TabsTrigger value="invite">Invite</TabsTrigger>
+          <TabsTrigger value="groupme">GroupMe</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="space-y-6">
+          <Panel padding="md">
+            <h2 className="text-heading text-slate-50 mb-3">Overview</h2>
+            <p className="text-label text-slate-400 mb-4">
+              Quick commissioner readout. Open a tab below for details.
+            </p>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-caption">
+              <div className="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+                <dt className="text-slate-500">Teams</dt>
+                <dd className="text-slate-100 font-semibold tabular-nums">
+                  {league.fantasy_teams_count}/8
+                </dd>
+              </div>
+              <div className="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+                <dt className="text-slate-500">Draft</dt>
+                <dd className="text-slate-100 font-semibold">
+                  {draftStatusLabel} · {draftModeLabel}
+                </dd>
+              </div>
+              <div className="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+                <dt className="text-slate-500">Invite</dt>
+                <dd className="text-slate-100 font-semibold">{joinStatusLabel}</dd>
+              </div>
+              <div className="rounded-lg border border-slate-700/50 bg-slate-900/40 px-3 py-2">
+                <dt className="text-slate-500">Starters / week</dt>
+                <dd className="text-slate-100 font-semibold tabular-nums">
+                  {league.teams_started_per_week}
+                </dd>
+              </div>
+            </dl>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={() => setAdminTab('invite')}>
+                Manage invite
               </Button>
-              {!isOffline && (
+              <Button type="button" variant="secondary" onClick={() => setAdminTab('draft')}>
+                Open draft
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => setAdminTab('schedule')}>
+                Schedule
+              </Button>
+            </div>
+          </Panel>
+
+          <div className="bg-red-900/10 border border-red-700/50 rounded-panel p-6">
+            <h2 className="text-heading text-red-400 mb-2">Danger zone</h2>
+            <p className="text-label text-slate-400 mb-3">
+              Permanently delete this league and all associated data.
+            </p>
+            <Button
+              variant="destructive"
+              onClick={handleDeleteLeague}
+              disabled={deletingLeague}
+            >
+              {deletingLeague ? 'Deleting...' : 'Delete league'}
+            </Button>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="teams" className="space-y-6">
+          <h2 className="sr-only">Teams and members</h2>
+          <TeamManagement
+            leagueId={leagueId!}
+            isOwner={true}
+            maxTeams={8}
+            ownerId={league.owner_user_id}
+          />
+          <MemberManagement
+            leagueId={league.id}
+            ownerUserId={league.owner_user_id}
+            draftStatus={league.draft_status}
+          />
+        </TabsContent>
+
+        <TabsContent value="draft" className="space-y-6">
+          <h2 className="sr-only">Draft</h2>
+          <DraftSettingsEditor
+            leagueId={league.id}
+            draftStatus={league.draft_status}
+            draftMode={league.draft_mode || 'async'}
+            draftFormat={league.draft_format || 'snake'}
+            draftAt={league.draft_at}
+            draftPickSeconds={league.draft_pick_seconds || 90}
+            onSaved={loadLeagueData}
+          />
+          <DraftControls
+            leagueId={league.id}
+            draftStatus={league.draft_status}
+            draftMode={league.draft_mode || 'async'}
+            draftAt={league.draft_at}
+            draftPaused={league.draft_paused}
+            onDraftStarted={loadLeagueData}
+          />
+        </TabsContent>
+
+        <TabsContent value="schedule" className="space-y-6">
+          <Panel padding="md">
+            <h2 className="text-heading text-slate-50 mb-2">Schedule</h2>
+            {!isOffline && (
+              <div className="mb-6 space-y-2">
                 <Button
+                  type="button"
                   onClick={handleGenerateSchedule}
                   disabled={!canSetSchedule || generatingSchedule || archivedSeason}
                   title={scheduleHint ?? undefined}
                 >
                   {generatingSchedule && (
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white" />
                   )}
                   {generatingSchedule ? 'Randomizing...' : 'Randomize schedule'}
                 </Button>
-              )}
-            </div>
-            {scheduleHint && (
-              <p className={`text-caption ${teamCount !== 8 ? 'text-amber-400' : 'text-slate-400'}`}>
-                {scheduleHint}
+                {scheduleHint && (
+                  <p className={`text-caption ${teamCount !== 8 ? 'text-amber-400' : 'text-slate-400'}`}>
+                    {scheduleHint}
+                  </p>
+                )}
+              </div>
+            )}
+            {isOffline ? (
+              <>
+                <p className="text-label text-slate-400 mb-4">
+                  Assign weeks 1–7 (four games each, every team once). Weeks 8–14 repeat the same pairings with home/away flipped
+                  {regularSeasonWeeks >= 15 ? '; week 15 repeats week 1' : ''}
+                  {regularSeasonWeeks >= 16 ? '; week 16 repeats week 2' : ''}
+                  . Saving replaces weeks 1–{regularSeasonWeeks}, including weeks that already have scores.
+                </p>
+                {!canSetSchedule && (
+                  <p className="text-caption text-amber-400 mb-4">
+                    Manual schedule requires 8 fantasy teams
+                  </p>
+                )}
+                <div className="space-y-4">
+                  {manualGrid.map((pairs, weekIndex) => (
+                    <div key={weekIndex} className="space-y-2">
+                      <div className="text-label font-medium text-slate-300">Week {weekIndex + 1}</div>
+                      {pairs.map((pair, pairIndex) => (
+                        <div key={pairIndex} className="flex items-center gap-2">
+                          <Select
+                            value={pair.team1}
+                            onChange={(e) => updatePair(weekIndex, pairIndex, 'team1', e.target.value)}
+                            className="flex-1"
+                            aria-label={`Week ${weekIndex + 1} game ${pairIndex + 1} home team`}
+                          >
+                            <option value="">Team</option>
+                            {fantasyTeams.map(team => (
+                              <option key={team.id} value={team.id}>{team.team_name}</option>
+                            ))}
+                          </Select>
+                          <span className="text-caption text-slate-500 shrink-0">vs</span>
+                          <Select
+                            value={pair.team2}
+                            onChange={(e) => updatePair(weekIndex, pairIndex, 'team2', e.target.value)}
+                            className="flex-1"
+                            aria-label={`Week ${weekIndex + 1} game ${pairIndex + 1} away team`}
+                          >
+                            <option value="">Team</option>
+                            {fantasyTeams.map(team => (
+                              <option key={team.id} value={team.id}>{team.team_name}</option>
+                            ))}
+                          </Select>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  <Button type="button" onClick={handleSaveManual} disabled={savingManual || !canSetSchedule || archivedSeason}>
+                    {savingManual ? 'Saving...' : 'Save schedule'}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-label text-slate-400">
+                Weeks 1–{regularSeasonWeeks}, four games each week. Randomize here, or let the schedule create when the draft starts. Locked after a week is finalized or a score is recorded.
               </p>
             )}
-          </div>
-        </div>
-      </div>
-
-      {error && (
-        <div className="bg-red-900/20 border border-red-700 rounded-lg p-4">
-          <p className="text-red-400">{error}</p>
-        </div>
-      )}
-
-      {scheduleGenerated && (
-        <div className="bg-green-900/20 border border-green-700 rounded-lg p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-6 h-6 rounded-full bg-green-600/20 flex items-center justify-center">
-              <svg className="w-4 h-4 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <p className="text-green-400 font-medium">Schedule generated successfully!</p>
-          </div>
-        </div>
-      )}
-
-      {/* League Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Panel>
-          <div className="text-display text-slate-50">{league.fantasy_teams_count}/8</div>
-          <div className="text-label text-slate-400">Teams Filled</div>
-        </Panel>
-        <Panel>
-          <div className="text-display text-slate-50">{league.teams_started_per_week}</div>
-          <div className="text-label text-slate-400">Starters/Week</div>
-        </Panel>
-        <Panel>
-          <div className="text-display text-slate-50">{league.member_count}</div>
-          <div className="text-label text-slate-400">Members</div>
-        </Panel>
-        <Panel>
-          <div className="text-heading text-slate-50 leading-snug">
-            {league.draft_mode === 'offline'
-              ? 'Offline'
-              : league.draft_at
-                ? new Date(league.draft_at).toLocaleString()
-                : 'TBD'}
-          </div>
-          <div className="text-label text-slate-400">
-            Draft {league.draft_mode === 'live' ? '(Live)' : league.draft_mode === 'offline' ? '(Offline)' : '(Async)'}
-          </div>
-        </Panel>
-      </div>
-
-      {/* Admin Sections */}
-      <div className="space-y-8">
-        {/* Unified Team Management */}
-        <TeamManagement
-          leagueId={leagueId!}
-          isOwner={true}
-          maxTeams={8}
-          ownerId={league.owner_user_id}
-        />
-
-        <DraftSettingsEditor
-          leagueId={league.id}
-          draftStatus={league.draft_status}
-          draftMode={league.draft_mode || 'async'}
-          draftFormat={league.draft_format || 'snake'}
-          draftAt={league.draft_at}
-          draftPickSeconds={league.draft_pick_seconds || 90}
-          onSaved={loadLeagueData}
-        />
-
-        {/* Draft controls (Phase 5.1: set order, start, jump to draft room) */}
-        <DraftControls
-          leagueId={league.id}
-          draftStatus={league.draft_status}
-          draftMode={league.draft_mode || 'async'}
-          draftAt={league.draft_at}
-          draftPaused={league.draft_paused}
-          onDraftStarted={loadLeagueData}
-        />
-
-        {/* Member management (Phase 5.1: remove pre-draft, transfer commissioner) */}
-        <MemberManagement
-          leagueId={league.id}
-          ownerUserId={league.owner_user_id}
-          draftStatus={league.draft_status}
-        />
-
-        {/* Weekly Lineups (Phase 3.2: status, override, finalize) */}
-        <CommissionerLineups
-          leagueId={league.id}
-          startersPerWeek={league.teams_started_per_week}
-          maxWeek={seasonMaxWeek(regularSeasonWeeks, playoffTeams, bracketLocked)}
-        />
-
-        <Panel>
-          <h2 className="text-title text-slate-50 mb-2">Regular season</h2>
-          {isOffline ? (
-            <>
-              <p className="text-label text-slate-400 mb-4">
-                Assign weeks 1–7 (four games each, every team once). Weeks 8–14 repeat the same pairings with home/away flipped
-                {regularSeasonWeeks >= 15 ? '; week 15 repeats week 1' : ''}
-                {regularSeasonWeeks >= 16 ? '; week 16 repeats week 2' : ''}
-                . Saving replaces weeks 1–{regularSeasonWeeks}, including weeks that already have scores.
-              </p>
-              {!canSetSchedule && (
-                <p className="text-caption text-amber-400 mb-4">
-                  Manual schedule requires 8 fantasy teams
+            {canGeneratePlayoffs && (
+              <div className="mt-6 border-t border-slate-700/30 pt-4">
+                <p className="text-label text-slate-400 mb-3">
+                  Week {regularSeasonWeeks} is complete. Generate the next playoff round from the standings.
                 </p>
-              )}
-              <div className="space-y-4">
-                {manualGrid.map((pairs, weekIndex) => (
-                  <div key={weekIndex} className="space-y-2">
-                    <div className="text-label font-medium text-slate-300">Week {weekIndex + 1}</div>
-                    {pairs.map((pair, pairIndex) => (
-                      <div key={pairIndex} className="flex items-center gap-2">
-                        <Select
-                          value={pair.team1}
-                          onChange={(e) => updatePair(weekIndex, pairIndex, 'team1', e.target.value)}
-                          className="flex-1"
-                        >
-                          <option value="">Team</option>
-                          {fantasyTeams.map(team => (
-                            <option key={team.id} value={team.id}>{team.team_name}</option>
-                          ))}
-                        </Select>
-                        <span className="text-caption text-slate-500 shrink-0">vs</span>
-                        <Select
-                          value={pair.team2}
-                          onChange={(e) => updatePair(weekIndex, pairIndex, 'team2', e.target.value)}
-                          className="flex-1"
-                        >
-                          <option value="">Team</option>
-                          {fantasyTeams.map(team => (
-                            <option key={team.id} value={team.id}>{team.team_name}</option>
-                          ))}
-                        </Select>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-                <Button type="button" onClick={handleSaveManual} disabled={savingManual || !canSetSchedule || archivedSeason}>
-                  {savingManual ? 'Saving...' : 'Save schedule'}
+                <Button type="button" onClick={handleGeneratePlayoffs} disabled={generatingPlayoffs || archivedSeason}>
+                  {generatingPlayoffs ? 'Generating...' : 'Generate playoffs'}
                 </Button>
               </div>
-            </>
-          ) : (
-            <p className="text-label text-slate-400 mb-4">
-              Weeks 1–{regularSeasonWeeks}, four games each week. Use Randomize above, or let the schedule create when the draft starts. Locked after a week is finalized or a score is recorded.
+            )}
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="lineups">
+          <h2 className="sr-only">Weekly lineups</h2>
+          <CommissionerLineups
+            leagueId={league.id}
+            startersPerWeek={league.teams_started_per_week}
+            maxWeek={seasonMaxWeek(regularSeasonWeeks, playoffTeams, bracketLocked)}
+          />
+        </TabsContent>
+
+        <TabsContent value="season">
+          <Panel padding="md">
+            <h2 className="text-heading text-slate-50 mb-4">Season rules</h2>
+            <p className="text-label text-slate-400 mb-6">
+              {league.teams_started_per_week} NFL teams started per manager each week (fixed at league creation).
             </p>
-          )}
-          {canGeneratePlayoffs && (
-            <div className="mt-6 border-t border-slate-700/30 pt-4">
-              <p className="text-label text-slate-400 mb-3">
-                Week {regularSeasonWeeks} is complete. Generate the next playoff round from the standings.
-              </p>
-              <Button type="button" onClick={handleGeneratePlayoffs} disabled={generatingPlayoffs || archivedSeason}>
-                {generatingPlayoffs ? 'Generating...' : 'Generate playoffs'}
-              </Button>
-            </div>
-          )}
-        </Panel>
-
-        {/* League Settings */}
-        <Panel>
-          <h2 className="text-title text-slate-50 mb-4">League Settings</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-            <div className="space-y-1.5">
-              <label className="text-label font-medium text-slate-300">
-                League Name
-              </label>
-              <Input
-                type="text"
-                value={league.name}
-                readOnly
-              />
-              <p className="text-caption text-slate-500">League name editing coming soon</p>
-            </div>
-            <div className="space-y-1.5">
-              <label className="text-label font-medium text-slate-300">
-                Teams Started Per Week
-              </label>
-              <Input
-                type="number"
-                value={league.teams_started_per_week}
-                readOnly
-              />
-              <p className="text-caption text-slate-500">Cannot be changed after creation</p>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="adminRegularSeasonWeeks" className="text-label font-medium text-slate-300">
-                Regular season ends
-              </label>
-              <Select
-                id="adminRegularSeasonWeeks"
-                value={regularSeasonWeeks}
-                disabled={bracketLocked}
-                onChange={(e) => handleRegularSeasonChange(Number(e.target.value) as RegularSeasonWeeks)}
-              >
-                <option value={14}>Week 14</option>
-                <option value={15}>Week 15</option>
-                <option value={16}>Week 16</option>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="adminPlayoffTeams" className="text-label font-medium text-slate-300">
-                Playoff teams
-              </label>
-              <Select
-                id="adminPlayoffTeams"
-                value={playoffTeams}
-                disabled={bracketLocked}
-                onChange={(e) => setPlayoffTeams(Number(e.target.value) as PlayoffTeams)}
-              >
-                <option value={4}>4 teams (ends week {playoffEndWeek(regularSeasonWeeks, 4)})</option>
-                {regularSeasonWeeks !== 16 && (
-                  <>
-                    <option value={5}>5 teams (ends week {playoffEndWeek(regularSeasonWeeks, 5)})</option>
-                    <option value={6}>6 teams (ends week {playoffEndWeek(regularSeasonWeeks, 6)})</option>
-                  </>
-                )}
-              </Select>
-              {regularSeasonWeeks === 16 && (
-                <p className="text-caption text-slate-500">
-                  A 16-week regular season only supports a 4-team playoff (NFL ends at week 18).
-                </p>
-              )}
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="adminTiebreaker" className="text-label font-medium text-slate-300">
-                Standings tiebreaker
-              </label>
-              <Select
-                id="adminTiebreaker"
-                value={tiebreaker}
-                disabled={bracketLocked}
-                onChange={(e) => setTiebreaker(e.target.value as 'record_then_points' | 'points_then_record')}
-              >
-                <option value="record_then_points">Wins, then points</option>
-                <option value="points_then_record">Points, then wins</option>
-              </Select>
-            </div>
-            <div className="md:col-span-2 flex items-center gap-4">
-              <Button type="button" onClick={handleSaveSettings} disabled={savingSettings || bracketLocked || archivedSeason}>
-                {savingSettings ? 'Saving...' : 'Save season settings'}
-              </Button>
-              <p className="text-caption text-slate-500">
-                {bracketLocked
-                  ? 'Locked once the playoff bracket exists.'
-                  : 'Editable until the first playoff game is created.'}
-              </p>
-              {settingsMessage && <p className="text-caption text-green-400">{settingsMessage}</p>}
-            </div>
-          </div>
-
-          <div className="border-t border-slate-700/30 pt-6 space-y-6">
-            <div>
-              <h3 className="text-heading text-slate-100 mb-2">GroupMe</h3>
-              <p className="text-label text-slate-400 mb-4">
-                Post lineup reminders and weekly scores to your league chat. Create a GroupMe bot (set its callback URL to
-                your API /api/groupme/callback), then paste group id, bot id, bot display name, and access token below.
-              </p>
-              <label className="flex items-center gap-2 text-body text-slate-300 mb-4">
-                <input
-                  type="checkbox"
-                  checked={groupmeEnabled}
-                  onChange={(e) => setGroupmeEnabled(e.target.checked)}
-                  disabled={archivedSeason}
-                />
-                Enable GroupMe for this league
-              </label>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div>
-                  <label className="text-label text-slate-400 block mb-1">Group id</label>
-                  <Input
-                    value={groupmeGroupId}
-                    onChange={(e) => setGroupmeGroupId(e.target.value)}
-                    disabled={archivedSeason}
-                    className="font-mono text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-label text-slate-400 block mb-1">Bot id</label>
-                  <Input
-                    value={groupmeBotId}
-                    onChange={(e) => setGroupmeBotId(e.target.value)}
-                    disabled={archivedSeason}
-                    className="font-mono text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="text-label text-slate-400 block mb-1">Bot name (for @mentions)</label>
-                  <Input
-                    value={groupmeBotName}
-                    onChange={(e) => setGroupmeBotName(e.target.value)}
-                    disabled={archivedSeason}
-                    placeholder="Exact name in GroupMe"
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="text-label text-slate-400 block mb-1">
-                    Bot access token {groupmeHasToken ? '(saved — leave blank to keep)' : ''}
-                  </label>
-                  <Input
-                    type="password"
-                    value={groupmeBotToken}
-                    onChange={(e) => setGroupmeBotToken(e.target.value)}
-                    disabled={archivedSeason}
-                    autoComplete="off"
-                    className="font-mono text-sm"
-                  />
-                </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="space-y-1.5">
+                <label htmlFor="adminRegularSeasonWeeks" className="text-label font-medium text-slate-300">
+                  Regular season ends
+                </label>
+                <Select
+                  id="adminRegularSeasonWeeks"
+                  value={regularSeasonWeeks}
+                  disabled={bracketLocked}
+                  onChange={(e) => handleRegularSeasonChange(Number(e.target.value) as RegularSeasonWeeks)}
+                >
+                  <option value={14}>Week 14</option>
+                  <option value={15}>Week 15</option>
+                  <option value={16}>Week 16</option>
+                </Select>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" onClick={handleSaveGroupme} disabled={savingGroupme || archivedSeason}>
-                  {savingGroupme ? 'Saving...' : 'Save GroupMe'}
+              <div className="space-y-1.5">
+                <label htmlFor="adminPlayoffTeams" className="text-label font-medium text-slate-300">
+                  Playoff teams
+                </label>
+                <Select
+                  id="adminPlayoffTeams"
+                  value={playoffTeams}
+                  disabled={bracketLocked}
+                  onChange={(e) => setPlayoffTeams(Number(e.target.value) as PlayoffTeams)}
+                >
+                  <option value={4}>4 teams (ends week {playoffEndWeek(regularSeasonWeeks, 4)})</option>
+                  {regularSeasonWeeks !== 16 && (
+                    <>
+                      <option value={5}>5 teams (ends week {playoffEndWeek(regularSeasonWeeks, 5)})</option>
+                      <option value={6}>6 teams (ends week {playoffEndWeek(regularSeasonWeeks, 6)})</option>
+                    </>
+                  )}
+                </Select>
+                {regularSeasonWeeks === 16 && (
+                  <p className="text-caption text-slate-500">
+                    A 16-week regular season only supports a 4-team playoff (NFL ends at week 18).
+                  </p>
+                )}
+              </div>
+              <div className="space-y-1.5 md:col-span-2">
+                <label htmlFor="adminTiebreaker" className="text-label font-medium text-slate-300">
+                  Standings tiebreaker
+                </label>
+                <Select
+                  id="adminTiebreaker"
+                  value={tiebreaker}
+                  disabled={bracketLocked}
+                  onChange={(e) => setTiebreaker(e.target.value as 'record_then_points' | 'points_then_record')}
+                >
+                  <option value="record_then_points">Wins, then points</option>
+                  <option value="points_then_record">Points, then wins</option>
+                </Select>
+              </div>
+              <div className="md:col-span-2 flex flex-wrap items-center gap-4">
+                <Button type="button" onClick={handleSaveSettings} disabled={savingSettings || bracketLocked || archivedSeason}>
+                  {savingSettings ? 'Saving...' : 'Save season settings'}
                 </Button>
+                <p className="text-caption text-slate-500">
+                  {bracketLocked
+                    ? 'Locked once the playoff bracket exists.'
+                    : 'Editable until the first playoff game is created.'}
+                </p>
+              </div>
+              <p role="status" className={`md:col-span-2 text-caption min-h-[1.25rem] ${statusMessageTone(settingsMessage)}`}>
+                {settingsMessage ?? ''}
+              </p>
+            </div>
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="invite">
+          <Panel padding="md">
+            <div className="flex items-center gap-3 mb-2">
+              <h2 className="text-heading text-slate-50">Invite</h2>
+              <Badge
+                variant={
+                  joinCodeInfo?.status === 'active'
+                    ? 'success'
+                    : 'warning'
+                }
+              >
+                {joinStatusLabel}
+              </Badge>
+            </div>
+            <p className="text-label text-slate-400 mb-4">
+              Share one invite link. Anyone with the link can join until you revoke it, the draft starts, or the league is full.
+            </p>
+            {joinCodeInfo?.code && (
+              <>
+                <div className="flex flex-col sm:flex-row gap-2 mb-3">
+                  <label htmlFor="adminJoinLink" className="sr-only">Invite link</label>
+                  <Input
+                    id="adminJoinLink"
+                    type="text"
+                    value={joinLinkAbsolute}
+                    readOnly
+                    className="font-mono text-sm"
+                  />
+                  <Button type="button" variant="secondary" onClick={copyJoinLink}>
+                    {copiedJoinLink ? 'Copied' : 'Copy link'}
+                  </Button>
+                </div>
+                <p className="text-caption text-slate-500 mb-4 font-mono tracking-wider">
+                  Code: {joinCodeInfo.code}
+                  {joinCodeInfo.expires_at && (
+                    <span className="text-slate-600 ml-2">
+                      · expires {new Date(joinCodeInfo.expires_at).toLocaleDateString()}
+                    </span>
+                  )}
+                </p>
+              </>
+            )}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                type="button"
+                onClick={handleGenerateOrRotateJoinCode}
+                disabled={savingJoinCode || archivedSeason}
+              >
+                {savingJoinCode
+                  ? 'Saving...'
+                  : joinCodeInfo?.code
+                    ? 'Rotate'
+                    : 'Generate'}
+              </Button>
+              {joinCodeInfo?.code && (
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={handleTestGroupme}
-                  disabled={testingGroupme || archivedSeason || !groupmeEnabled}
-                >
-                  {testingGroupme ? 'Sending...' : 'Send test'}
-                </Button>
-                {groupmeMessage && (
-                  <p
-                    className={`text-caption ${
-                      groupmeMessage.toLowerCase().includes('fail') ||
-                      groupmeMessage.toLowerCase().includes('required')
-                        ? 'text-red-400'
-                        : 'text-green-400'
-                    }`}
-                  >
-                    {groupmeMessage}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <h3 className="text-heading text-slate-100">Join code</h3>
-                <Badge
-                  variant={
-                    joinCodeInfo?.status === 'active'
-                      ? 'success'
-                      : joinCodeInfo?.status === 'expired'
-                        ? 'warning'
-                        : 'warning'
-                  }
-                >
-                  {joinCodeInfo?.status === 'active'
-                    ? 'Active'
-                    : joinCodeInfo?.status === 'expired'
-                      ? 'Expired'
-                      : 'None'}
-                </Badge>
-              </div>
-              <p className="text-label text-slate-400 mb-4">
-                Share one invite link. Anyone with the link can join until you revoke it, the draft starts, or the league is full.
-              </p>
-              {joinCodeInfo?.code && (
-                <>
-                  <div className="flex flex-col sm:flex-row gap-2 mb-3">
-                    <Input
-                      type="text"
-                      value={joinLinkAbsolute}
-                      readOnly
-                      className="font-mono text-sm"
-                    />
-                    <Button type="button" variant="secondary" onClick={copyJoinLink}>
-                      {copiedJoinLink ? 'Copied' : 'Copy Link'}
-                    </Button>
-                  </div>
-                  <p className="text-caption text-slate-500 mb-4 font-mono tracking-wider">
-                    Code: {joinCodeInfo.code}
-                    {joinCodeInfo.expires_at && (
-                      <span className="text-slate-600 ml-2">
-                        · expires {new Date(joinCodeInfo.expires_at).toLocaleDateString()}
-                      </span>
-                    )}
-                  </p>
-                </>
-              )}
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  onClick={handleGenerateOrRotateJoinCode}
+                  onClick={handleRevokeJoinCode}
                   disabled={savingJoinCode || archivedSeason}
                 >
-                  {savingJoinCode
-                    ? 'Saving...'
-                    : joinCodeInfo?.code
-                      ? 'Rotate'
-                      : 'Generate'}
+                  Revoke
                 </Button>
-                {joinCodeInfo?.code && (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={handleRevokeJoinCode}
-                    disabled={savingJoinCode || archivedSeason}
-                  >
-                    Revoke
-                  </Button>
-                )}
-                {joinCodeMessage && (
-                  <p
-                    className={`text-caption ${
-                      joinCodeMessage.toLowerCase().includes('fail')
-                        ? 'text-red-400'
-                        : 'text-green-400'
-                    }`}
-                  >
-                    {joinCodeMessage}
-                  </p>
-                )}
+              )}
+            </div>
+            <p role="status" className={`mt-3 text-caption min-h-[1.25rem] ${statusMessageTone(joinCodeMessage)}`}>
+              {joinCodeMessage ?? ''}
+            </p>
+          </Panel>
+        </TabsContent>
+
+        <TabsContent value="groupme">
+          <Panel padding="md">
+            <h2 className="text-heading text-slate-100 mb-2">GroupMe</h2>
+            <p className="text-label text-slate-400 mb-4">
+              Post lineup reminders and weekly scores to your league chat. Create a GroupMe bot (callback URL
+              {' '}
+              <code className="text-slate-500 text-caption">/api/groupme/callback</code>
+              ), then paste ids and token below.
+            </p>
+            <label className="flex items-center gap-2 text-body text-slate-300 mb-4 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={groupmeEnabled}
+                onChange={(e) => setGroupmeEnabled(e.target.checked)}
+                disabled={archivedSeason}
+              />
+              Enable GroupMe for this league
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label htmlFor="adminGroupmeGroupId" className="text-label text-slate-400 block mb-1">Group id</label>
+                <Input
+                  id="adminGroupmeGroupId"
+                  value={groupmeGroupId}
+                  onChange={(e) => setGroupmeGroupId(e.target.value)}
+                  disabled={archivedSeason}
+                  className="font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="adminGroupmeBotId" className="text-label text-slate-400 block mb-1">Bot id</label>
+                <Input
+                  id="adminGroupmeBotId"
+                  value={groupmeBotId}
+                  onChange={(e) => setGroupmeBotId(e.target.value)}
+                  disabled={archivedSeason}
+                  className="font-mono text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="adminGroupmeBotName" className="text-label text-slate-400 block mb-1">
+                  Bot name (for @mentions)
+                </label>
+                <Input
+                  id="adminGroupmeBotName"
+                  value={groupmeBotName}
+                  onChange={(e) => setGroupmeBotName(e.target.value)}
+                  disabled={archivedSeason}
+                  placeholder="Exact name in GroupMe"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label htmlFor="adminGroupmeBotToken" className="text-label text-slate-400 block mb-1">
+                  Bot access token {groupmeHasToken ? '(saved — leave blank to keep)' : ''}
+                </label>
+                <Input
+                  id="adminGroupmeBotToken"
+                  type="password"
+                  value={groupmeBotToken}
+                  onChange={(e) => setGroupmeBotToken(e.target.value)}
+                  disabled={archivedSeason}
+                  autoComplete="off"
+                  className="font-mono text-sm"
+                />
               </div>
             </div>
-          </div>
-        </Panel>
-
-        {/* Danger Zone */}
-        <div className="bg-red-900/10 border border-red-700/50 rounded-panel p-6">
-          <h2 className="text-title text-red-400 mb-4">Danger Zone</h2>
-          <div className="space-y-4">
-            <div>
-              <h3 className="text-heading text-red-300 mb-2">Delete League</h3>
-              <p className="text-body text-slate-400 mb-3">
-                Permanently delete this league and all associated data. This action cannot be undone.
-              </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" onClick={handleSaveGroupme} disabled={savingGroupme || archivedSeason}>
+                {savingGroupme ? 'Saving...' : 'Save GroupMe'}
+              </Button>
               <Button
-                variant="destructive"
-                onClick={handleDeleteLeague}
-                disabled={deletingLeague}
+                type="button"
+                variant="secondary"
+                onClick={handleTestGroupme}
+                disabled={testingGroupme || archivedSeason || !groupmeEnabled}
               >
-                {deletingLeague ? 'Deleting...' : 'Delete League'}
+                {testingGroupme ? 'Sending...' : 'Send test'}
               </Button>
             </div>
-          </div>
-        </div>
-      </div>
+            <p role="status" className={`mt-3 text-caption min-h-[1.25rem] ${statusMessageTone(groupmeMessage)}`}>
+              {groupmeMessage ?? ''}
+            </p>
+          </Panel>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 };

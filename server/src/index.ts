@@ -18,6 +18,7 @@ import { startNflKickoffSync } from './nflKickoffs.js';
 import { buildCorsMiddleware } from './corsConfig.js';
 import { securityHeaders } from './securityHeaders.js';
 import { assertGroupMeCallbackSecretConfigured } from './groupmeCallbackSecret.js';
+import { adminRouter } from './adminNflSchedule.js';
 
 const PORT = Number(process.env.PORT || 3001);
 const GENERIC_500 = 'Internal server error';
@@ -86,6 +87,7 @@ async function main() {
   app.use('/api/leagues', leagueGroupmeRouter);
   app.use('/api/leagues', groupmeLinkRouter);
   app.use('/api/invites', invitesRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/photos', express.static(PHOTOS_DIR, { fallthrough: false }));
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars

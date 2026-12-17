@@ -1,11 +1,7 @@
 import { adminPool } from './db.js';
 
-import { fetchEspnNflWeek } from './nflEspn.js';
-import {
-  formatNflScheduleReply,
-  parseNflWeek,
-  type NflScheduleGame,
-} from './nflScheduleFormat.js';
+import { loadNflScheduleGames } from './nflScheduleLoad.js';
+import { formatNflScheduleReply, parseNflWeek } from './nflScheduleFormat.js';
 import { buildPublicLeagueUrl } from './publicAppUrl.js';
 import { parseTeamTokens, resolveTeamInput } from './groupmeTeamResolver.js';
 
@@ -400,45 +396,12 @@ export async function setLineupReply(
   return `Week ${openWeek} starters set: ${resolved.join(', ')}.`;
 }
 
-async function loadNflScheduleGamesFromDb(week: number): Promise<NflScheduleGame[]> {
-  const { rows } = await adminPool.query(
-    `SELECT t1.name AS away_name, t2.name AS home_name, m.game_time
-     FROM matchups m
-     JOIN teams t1 ON t1.id = m.team1_id
-     JOIN teams t2 ON t2.id = m.team2_id
-     WHERE m.week = $1 AND m.game_time IS NOT NULL
-     ORDER BY m.game_time ASC`,
-    [week]
-  );
-  return rows.map((r: { away_name: string; home_name: string; game_time: Date }) => ({
-    awayDbName: r.away_name,
-    homeDbName: r.home_name,
-    gameTime: new Date(r.game_time),
-  }));
-}
-
-async function loadNflScheduleGames(week: number): Promise<NflScheduleGame[]> {
-  const fromDb = await loadNflScheduleGamesFromDb(week);
-  if (fromDb.length > 0) return fromDb;
-  try {
-    const fromEspn = await fetchEspnNflWeek(NFL_SEASON_YEAR, week);
-    return fromEspn.map((g) => ({
-      awayDbName: g.awayDbName,
-      homeDbName: g.homeDbName,
-      gameTime: new Date(g.game_time),
-    }));
-  } catch (err) {
-    console.error('[groupme] nfl schedule ESPN fallback failed:', err instanceof Error ? err.message : err);
-    return [];
-  }
-}
-
 export async function buildNflScheduleReply(leagueId: string, rawArgs: string[] = []): Promise<string> {
   const openWeek = await currentOpenWeek(leagueId);
   const week = parseNflWeek(rawArgs, openWeek);
   if (week === 'invalid') return 'Usage: nfl [week N]';
 
-  const games = await loadNflScheduleGames(week);
+  const { games } = await loadNflScheduleGames(week, NFL_SEASON_YEAR);
   return formatNflScheduleReply(week, games);
 }
 
