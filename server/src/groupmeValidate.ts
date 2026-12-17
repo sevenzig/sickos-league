@@ -9,8 +9,8 @@ export async function validateGroupMeBotInGroup(
   botId: string,
   accessToken: string
 ): Promise<{ ok: boolean; error?: string }> {
-  const url = new URL(`https://api.groupme.com/v3/groups/${encodeURIComponent(groupId)}`);
-  url.searchParams.set('access_token', accessToken);
+  const url = new URL('https://api.groupme.com/v3/bots');
+  url.searchParams.set('token', accessToken);
 
   const res = await fetch(url);
   if (!res.ok) {
@@ -18,9 +18,9 @@ export async function validateGroupMeBotInGroup(
     return { ok: false, error: sanitizeGroupMeError(res.status, body) };
   }
 
-  const json = (await res.json()) as { response?: { group?: { bots?: Array<{ bot_id?: string }> } } };
-  const bots = json.response?.group?.bots ?? [];
-  const found = bots.some((b) => b.bot_id === botId);
+  const json = (await res.json()) as { response?: Array<{ bot_id?: string; group_id?: string }> };
+  const bots = json.response ?? [];
+  const found = bots.some((b) => b.bot_id === botId && b.group_id === groupId);
   if (!found) {
     return { ok: false, error: 'Bot id is not registered on that GroupMe group' };
   }
