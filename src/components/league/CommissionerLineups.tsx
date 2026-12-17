@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { MultiLeagueApi, FantasyTeam, FantasyLineup, LeagueRosterEntry, LeagueMatchup } from '../../utils/multiLeagueApi';
 import TeamLogo from '../TeamLogo';
 import { Panel, Button, Badge, Select, Alert } from '@/components/ui';
+import { getTeamAbbr } from '../../utils/teamLogos';
 
 interface CommissionerLineupsProps {
   leagueId: string;
@@ -22,11 +23,17 @@ const CommissionerLineups: React.FC<CommissionerLineupsProps> = ({ leagueId, sta
   const [finalizing, setFinalizing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [opponentMeta, setOpponentMeta] = useState<
+    Record<string, { opponentName: string; isHome: boolean }>
+  >({});
+  const [byeTeams, setByeTeams] = useState<Set<string>>(() => new Set());
 
   const loadWeek = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
+      const teamStatusPromise = MultiLeagueApi.getNflWeekTeamStatus(selectedWeek).catch(() => []);
+
       const [fantasyTeams, leagueRosters, lineups, status, leagueSchedule] = await Promise.all([
         MultiLeagueApi.getLeagueFantasyTeams(leagueId),
         MultiLeagueApi.getLeagueRosters(leagueId),
@@ -34,6 +41,22 @@ const CommissionerLineups: React.FC<CommissionerLineupsProps> = ({ leagueId, sta
         MultiLeagueApi.getWeekStatus(leagueId, selectedWeek),
         MultiLeagueApi.getLeagueSchedule(leagueId).catch(() => [] as LeagueMatchup[]),
       ]);
+
+      const teamStatus = await teamStatusPromise;
+      const oppMap: Record<string, { opponentName: string; isHome: boolean }> = {};
+      const byes = new Set<string>();
+      teamStatus.forEach(row => {
+        if (row.status === 'bye') {
+          byes.add(row.nfl_team_id);
+        } else if (row.opponent_name) {
+          oppMap[row.nfl_team_id] = {
+            opponentName: row.opponent_name,
+            isHome: row.is_home === true,
+          };
+        }
+      });
+      setOpponentMeta(oppMap);
+      setByeTeams(byes);
 
       setTeams(fantasyTeams);
       setSchedule(leagueSchedule);
@@ -200,12 +223,15 @@ const CommissionerLineups: React.FC<CommissionerLineupsProps> = ({ leagueId, sta
                   <div className="grid grid-cols-2 gap-2 p-3 flex-1">
                     {roster.map(entry => {
                       const isSelected = selection.includes(entry.nfl_team_id);
+                      const onBye = byeTeams.has(entry.nfl_team_id);
+                      const opp = opponentMeta[entry.nfl_team_id];
                       return (
                         <button
                           key={entry.nfl_team_id}
+                          type="button"
                           onClick={() => toggleTeamSelection(team.id, entry.nfl_team_id)}
                           className={`
-                            flex flex-col items-center justify-center rounded-md p-2 border transition-all duration-150
+                            flex flex-col items-center justify-center rounded-md p-2 border transition-all duration-150 min-h-[5.5rem]
                             ${isSelected
                               ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
                               : 'bg-slate-800/50 text-slate-300 border-slate-600/40 hover:bg-slate-700/60'
@@ -216,6 +242,26 @@ const CommissionerLineups: React.FC<CommissionerLineupsProps> = ({ leagueId, sta
                           <span className="text-caption font-medium text-center leading-tight truncate w-full mt-1">
                             {entry.nfl_team_name}
                           </span>
+                          {onBye && (
+                            <span className="mt-1 text-caption font-medium text-slate-400 leading-none">
+                              (bye week)
+                            </span>
+                          )}
+                          {!onBye && opp && (
+                            <span className="mt-1 text-caption font-semibold text-center leading-none">
+                              {opp.isHome ? (
+                                <>
+                                  <span className="text-violet-300">vs</span>{' '}
+                                  <span className="text-slate-300">{getTeamAbbr(opp.opponentName)}</span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="text-sky-300">@</span>{' '}
+                                  <span className="text-slate-300">{getTeamAbbr(opp.opponentName)}</span>
+                                </>
+                              )}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
