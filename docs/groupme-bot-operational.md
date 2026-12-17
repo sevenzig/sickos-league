@@ -119,6 +119,8 @@ Automatic reminders and score posts do not require linking.
 
 Managers need a link code for personal commands such as `roster`, `lineup`, and `matchup`.
 
+Anyone in the group can request the NFL schedule (not your fantasy matchup): `@<BotName> nfl` for the league’s current week, or `@<BotName> nfl week N` for a specific week. Games are grouped by kickoff time in Eastern Time.
+
 1. The manager signs in to BQBL.
 2. The manager opens **Lineups** for the league.
 3. The manager opens the **GroupMe bot** section on that page.

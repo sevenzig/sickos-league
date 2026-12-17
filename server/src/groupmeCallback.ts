@@ -4,6 +4,7 @@ import {
   buildHelpText,
   buildLineupReply,
   buildMatchupReply,
+  buildNflScheduleReply,
   buildRosterReply,
   buildScoresReply,
   buildStandingsReply,
@@ -117,6 +118,8 @@ groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
         senderId,
       ]);
       reply = 'Unlinked from this league bot.';
+    } else if (verb === 'nfl') {
+      reply = await buildNflScheduleReply(ctx.league_id, args);
     } else if (
       verb === 'scores' ||
       verb === 'board' ||

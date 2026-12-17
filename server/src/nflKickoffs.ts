@@ -9,50 +9,9 @@
  */
 import cron from 'node-cron';
 import { adminPool, runAsUser } from './db.js';
+import { fetchEspnCurrentNflWeek, fetchEspnNflWeek } from './nflEspn.js';
 
 const SEASON_YEAR = Number(process.env.NFL_SEASON_YEAR || 2026);
-
-// Keep in sync with teamNameMap in src/utils/csvParser.ts / scripts/sync-nfl-kickoffs-espn.mjs
-const teamNameMap: Record<string, string> = {
-  CAR: 'Carolina',
-  JAX: 'Jacksonville',
-  CIN: 'Cincinnati',
-  CLE: 'Cleveland',
-  MIA: 'Miami',
-  IND: 'Indianapolis',
-  LV: 'Las Vegas',
-  NE: 'New England',
-  HOU: 'Houston',
-  LAR: 'LA Rams',
-  TB: 'Tampa Bay',
-  ATL: 'Atlanta',
-  PIT: 'Pittsburgh',
-  NYJ: 'NY Jets',
-  TEN: 'Tennessee',
-  DEN: 'Denver',
-  ARI: 'Arizona',
-  NO: 'New Orleans',
-  NYG: 'NY Giants',
-  WSH: 'Washington',
-  BAL: 'Baltimore',
-  BUF: 'Buffalo',
-  DET: 'Detroit',
-  GB: 'Green Bay',
-  SF: 'San Francisco',
-  SEA: 'Seattle',
-  MIN: 'Minnesota',
-  CHI: 'Chicago',
-  KC: 'Kansas City',
-  LAC: 'LA Chargers',
-  DAL: 'Dallas',
-  PHI: 'Philadelphia',
-};
-
-function mapAbbr(abbr: string): string {
-  const name = teamNameMap[abbr];
-  if (!name) throw new Error(`Unknown ESPN abbreviation: ${abbr}`);
-  return name;
-}
 
 interface EspnGame {
   team1: string;
@@ -61,56 +20,12 @@ interface EspnGame {
 }
 
 async function fetchEspnWeek(seasonYear: number, week: number): Promise<EspnGame[]> {
-  const url =
-    `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard` +
-    `?dates=${seasonYear}&seasontype=2&week=${week}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`ESPN HTTP ${res.status} for week ${week}`);
-  const data = (await res.json()) as {
-    events?: Array<{
-      id?: string;
-      date?: string;
-      competitions?: Array<{
-        competitors?: Array<{
-          homeAway?: string;
-          team?: { abbreviation?: string };
-        }>;
-      }>;
-    }>;
-  };
-
-  const games: EspnGame[] = [];
-  for (const event of data.events || []) {
-    const comps = event.competitions?.[0]?.competitors;
-    if (!comps || comps.length < 2) {
-      throw new Error(`Event ${event.id} missing competitors for week ${week}`);
-    }
-    const home = comps.find((c) => c.homeAway === 'home') || comps[0];
-    const away = comps.find((c) => c.homeAway === 'away') || comps[1];
-    const abbr1 = away.team?.abbreviation;
-    const abbr2 = home.team?.abbreviation;
-    if (!abbr1 || !abbr2) throw new Error(`Event ${event.id} missing team abbreviations`);
-    if (!event.date) throw new Error(`Event ${event.id} missing date`);
-    games.push({
-      team1: mapAbbr(abbr1),
-      team2: mapAbbr(abbr2),
-      game_time: event.date,
-    });
-  }
-  return games;
-}
-
-/** Current NFL week from ESPN scoreboard (regular season). Falls back to 1. */
-async function fetchEspnCurrentWeek(seasonYear: number): Promise<number> {
-  const url =
-    `https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard` +
-    `?dates=${seasonYear}&seasontype=2`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`ESPN HTTP ${res.status} for current week`);
-  const data = (await res.json()) as { week?: { number?: number } };
-  const n = Number(data.week?.number);
-  if (!Number.isFinite(n) || n < 1) return 1;
-  return Math.min(18, Math.floor(n));
+  const rows = await fetchEspnNflWeek(seasonYear, week);
+  return rows.map((g) => ({
+    team1: g.awayDbName,
+    team2: g.homeDbName,
+    game_time: g.game_time,
+  }));
 }
 
 async function platformAdminId(): Promise<string | null> {
@@ -179,14 +94,14 @@ async function syncOnBoot(): Promise<void> {
     return;
   }
 
-  const current = await fetchEspnCurrentWeek(SEASON_YEAR);
+  const current = await fetchEspnCurrentNflWeek(SEASON_YEAR);
   const weeks = [current, current + 1, current + 2].filter((w) => w >= 1 && w <= 18);
   console.log(`[nfl-kickoffs] boot re-sync weeks ${weeks.join(',')}`);
   await syncWeeks(weeks);
 }
 
 async function syncFlexWindow(): Promise<void> {
-  const current = await fetchEspnCurrentWeek(SEASON_YEAR);
+  const current = await fetchEspnCurrentNflWeek(SEASON_YEAR);
   const weeks = [current, current + 1, current + 2].filter((w) => w >= 1 && w <= 18);
   console.log(`[nfl-kickoffs] Wednesday flex sync weeks ${weeks.join(',')}`);
   await syncWeeks(weeks);

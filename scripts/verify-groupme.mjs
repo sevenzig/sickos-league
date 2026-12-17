@@ -149,6 +149,39 @@ if (resolveTeamInput && parseTeamTokens) {
   check('matchup week: last week = 1 → 0 (handled by no-matchup query)', parseMatchupWeek(['last'], 1) === 0);
 }
 
+const nflFmt = await import(new URL('../server/dist/nflScheduleFormat.js', import.meta.url)).catch(
+  () => null
+);
+
+if (nflFmt) {
+  console.log('\n--- nfl schedule format ---');
+  const { parseNflWeek, formatNflScheduleReply } = nflFmt;
+
+  check('nfl week: no args → open week', parseNflWeek([], 5) === 5);
+  check('nfl week: "1" → 1', parseNflWeek(['1'], 5) === 1);
+  check('nfl week: "week" "3" → 3', parseNflWeek(['week', '3'], 5) === 3);
+  check('nfl week: "foo" → invalid', parseNflWeek(['foo'], 5) === 'invalid');
+
+  const slot = new Date('2026-09-13T17:00:00.000Z');
+  const formatted = formatNflScheduleReply(88, [
+    { awayDbName: 'Tampa Bay', homeDbName: 'Cincinnati', gameTime: slot },
+    { awayDbName: 'New Orleans', homeDbName: 'Atlanta', gameTime: slot },
+    { awayDbName: 'Denver', homeDbName: 'Kansas City', gameTime: new Date('2026-09-14T00:15:00.000Z') },
+  ]);
+  check('nfl format: title', formatted.startsWith('NFL Week 88'));
+  check(
+    'nfl format: shared slot header once, two game lines',
+    formatted.includes('TB vs CIN') &&
+      formatted.includes('NO vs ATL') &&
+      !formatted.includes('TB vs CIN ·')
+  );
+  const headerCount = (formatted.match(/^Sun 1:00 PM ET$/gm) || []).length;
+  check('nfl format: one Sun 1pm header for two games', headerCount === 1);
+  check('nfl format: empty week', formatNflScheduleReply(99, []) === 'No NFL schedule for week 99 yet.');
+} else {
+  console.log('SKIP  nflScheduleFormat.js not built — nfl format checks skipped');
+}
+
 console.log('--- GroupMe integration ---');
 
 if (!dockerDbRunning()) {
@@ -286,6 +319,47 @@ check(
   testOk.status === 200 || testOk.status === 400,
   `status=${testOk.status}`
 );
+
+const gmCmd = await import(new URL('../server/dist/groupmeCommands.js', import.meta.url)).catch(
+  () => null
+);
+
+if (gmCmd && leagueId) {
+  process.env.DATABASE_URL =
+    process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5433/postgres';
+
+  psql(`DELETE FROM matchups WHERE week = 88;`);
+  psql(
+    `INSERT INTO matchups (week, team1_id, team2_id, game_time)
+     SELECT 88, t1.id, t2.id, '2026-09-13 17:00:00+00'::timestamptz
+     FROM teams t1, teams t2
+     WHERE t1.name = 'Tampa Bay' AND t2.name = 'Cincinnati';`
+  );
+  psql(
+    `INSERT INTO matchups (week, team1_id, team2_id, game_time)
+     SELECT 88, t1.id, t2.id, '2026-09-13 17:00:00+00'::timestamptz
+     FROM teams t1, teams t2
+     WHERE t1.name = 'New Orleans' AND t2.name = 'Atlanta';`
+  );
+
+  const { buildNflScheduleReply, buildHelpText } = gmCmd;
+  const nflDefault = await buildNflScheduleReply(leagueId, []);
+  check('nfl AC1: default open week 1 title', nflDefault.startsWith('NFL Week 1'), nflDefault.slice(0, 40));
+
+  const nflWeek = await buildNflScheduleReply(leagueId, ['week', '88']);
+  check('nfl AC2/AC3: week 88 from DB', nflWeek.includes('TB vs CIN') && nflWeek.includes('NO vs ATL'));
+
+  const nflEmpty = await buildNflScheduleReply(leagueId, ['week', '97']);
+  check('nfl AC4: empty week 97', nflEmpty === 'No NFL schedule for week 97 yet.');
+
+  const nflUsage = await buildNflScheduleReply(leagueId, ['foo']);
+  check('nfl AC5: usage', nflUsage === 'Usage: nfl [week N]');
+
+  const help = await buildHelpText(leagueId);
+  check('nfl AC7: help lists nfl', help.includes('nfl'));
+} else {
+  console.log('SKIP  groupmeCommands.js not built — nfl e2e checks skipped');
+}
 
 console.log(failures === 0 ? '\nAll checks passed.' : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);
