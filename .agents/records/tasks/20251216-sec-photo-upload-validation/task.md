@@ -1,5 +1,5 @@
 title: SEC-09 — Photo upload content validation (magic bytes)
 tier: high-risk
-status: open
+status: reviewed
 idea: ideas/photo-upload-magic-byte-validation.md
-spec-approved: no
+spec-approved: yes

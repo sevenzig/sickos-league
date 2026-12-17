@@ -1,5 +1,6 @@
 title: Validate uploaded images by content not client MIME
-status: raw
+status: shipped
+task: tasks/20251216-sec-photo-upload-validation
 kind: audit-finding
 source: audit 20251216-security
 severity: medium

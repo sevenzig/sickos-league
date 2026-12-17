@@ -1,5 +1,6 @@
 title: Fail API startup when JWT_SECRET is missing or is the dev default
-status: raw
+status: shipped
+task: tasks/20251216-sec-jwt-secret-fail-fast
 kind: audit-finding
 source: audit 20251216-security
 severity: high

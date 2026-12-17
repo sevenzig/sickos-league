@@ -1,5 +1,6 @@
 title: Authenticate GroupMe callback webhooks and rate-limit by client IP
-status: raw
+status: shipped
+task: tasks/20251216-sec-groupme-callback-auth
 kind: audit-finding
 source: audit 20251216-security
 severity: high

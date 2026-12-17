@@ -4,6 +4,7 @@
 
 export const API_URL: string = import.meta.env.VITE_API_URL || '/api'
 
+/** @deprecated Session uses HttpOnly cookie; kept for scripts that read Bearer from login JSON. */
 const TOKEN_KEY = 'auth_token'
 
 export interface ApiUser {
@@ -23,6 +24,7 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
 
+/** Optional: store Bearer for non-browser API clients; SPA session is cookie-based. */
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token)
 }
@@ -45,8 +47,8 @@ export async function apiFetch(
   options: { method?: string; body?: unknown; formData?: FormData } = {}
 ): Promise<{ status: number; json: any }> {
   const headers: Record<string, string> = {}
-  const token = getToken()
-  if (token) headers['Authorization'] = `Bearer ${token}`
+  const legacyToken = getToken()
+  if (legacyToken) headers['Authorization'] = `Bearer ${legacyToken}`
 
   let body: BodyInit | undefined
   if (options.formData) {
@@ -60,6 +62,7 @@ export async function apiFetch(
     method: options.method || (body !== undefined ? 'POST' : 'GET'),
     headers,
     body,
+    credentials: 'include',
   })
   return { status: res.status, json: await parseJson(res) }
 }
@@ -75,7 +78,7 @@ export async function authSignUp(
 ): Promise<{ user: ApiUser | null; error: ApiError | null }> {
   const { json } = await apiFetch('/auth/signup', { body: { email, username, password } })
   if (json.error) return { user: null, error: json.error }
-  setToken(json.token)
+  clearToken()
   return { user: json.user, error: null }
 }
 
@@ -86,12 +89,11 @@ export async function authSignIn(
 ): Promise<{ user: ApiUser | null; error: ApiError | null }> {
   const { json } = await apiFetch('/auth/login', { body: { identifier, password } })
   if (json.error) return { user: null, error: json.error }
-  setToken(json.token)
+  clearToken()
   return { user: json.user, error: null }
 }
 
 export async function authGetUser(): Promise<{ user: ApiUser | null; error: ApiError | null }> {
-  if (!getToken()) return { user: null, error: null }
   const { json, status } = await apiFetch('/auth/me')
   if (status === 401) {
     clearToken()
@@ -101,7 +103,8 @@ export async function authGetUser(): Promise<{ user: ApiUser | null; error: ApiE
   return { user: json.user, error: null }
 }
 
-export function authSignOut(): void {
+export async function authSignOut(): Promise<void> {
+  await apiFetch('/auth/logout', { method: 'POST', body: {} })
   clearToken()
 }
 
@@ -121,7 +124,7 @@ export async function authResetPassword(
 ): Promise<{ user: ApiUser | null; error: ApiError | null }> {
   const { json } = await apiFetch('/auth/reset-password', { body: { token, password } })
   if (json.error) return { user: null, error: json.error }
-  setToken(json.token)
+  clearToken()
   return { user: json.user, error: null }
 }
 
@@ -165,7 +168,6 @@ class QueryBuilder implements PromiseLike<QueryResult> {
       if (options?.count) this.state.count = options.count
       if (options?.head) this.state.head = options.head
     } else {
-      // .select() after insert/update/upsert -> RETURNING *
       this.state.returning = true
     }
     return this

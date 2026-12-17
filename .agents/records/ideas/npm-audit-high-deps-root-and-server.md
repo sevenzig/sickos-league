@@ -1,5 +1,6 @@
 title: Resolve npm audit high findings (multer, body-parser, react-router)
-status: raw
+status: shipped
+task: tasks/20251216-sec-npm-audit-deps
 kind: audit-finding
 source: audit 20251216-security
 severity: high

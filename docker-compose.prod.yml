@@ -1,7 +1,7 @@
 # Production stack: Postgres + API + Caddy (static SPA + /api proxy) + nightly backups.
 # Publishes 127.0.0.1:8084 only — host Caddy owns 80/443 (avoids gutexcellence :3000/:3001, brokenloop :8082/:8083).
 # Usage:
-#   export DOMAIN=badqb.space JWT_SECRET=... RESEND_API_KEY=...
+#   export DOMAIN=badqb.space JWT_SECRET=... GROUPME_CALLBACK_SECRET=... RESEND_API_KEY=...
 #   docker compose -f docker-compose.prod.yml up -d --build
 
 services:
@@ -31,6 +31,8 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-BQBL <noreply@example.com>}
       APP_BASE_URL: https://${DOMAIN}
+      GROUPME_ENCRYPTION_KEY: ${GROUPME_ENCRYPTION_KEY:-}
+      GROUPME_CALLBACK_SECRET: ${GROUPME_CALLBACK_SECRET:?set GROUPME_CALLBACK_SECRET}
       SENTRY_DSN: ${SENTRY_DSN:-}
     volumes:
       - photos:/data/photos

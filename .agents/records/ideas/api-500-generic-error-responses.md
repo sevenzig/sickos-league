@@ -1,5 +1,6 @@
 title: Return generic messages on HTTP 500 from the API
-status: raw
+status: shipped
+task: tasks/20251216-sec-api-error-sanitization
 kind: audit-finding
 source: audit 20251216-security
 severity: medium

@@ -1,5 +1,6 @@
 title: Restrict CORS origins and add security headers on API and static
-status: raw
+status: shipped
+task: tasks/20251216-sec-cors-security-headers
 kind: audit-finding
 source: audit 20251216-security
 severity: medium

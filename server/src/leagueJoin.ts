@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { Router } from 'express';
 import { adminPool } from './db.js';
 import { requireUser, type AuthedRequest } from './auth.js';
@@ -62,8 +63,9 @@ async function assertOwner(leagueId: string, userId: string): Promise<boolean> {
 
 function randomJoinCode(): string {
   let code = '';
+  const n = JOIN_CODE_CHARS.length;
   for (let i = 0; i < JOIN_CODE_LEN; i++) {
-    code += JOIN_CODE_CHARS.charAt(Math.floor(Math.random() * JOIN_CODE_CHARS.length));
+    code += JOIN_CODE_CHARS.charAt(randomInt(n));
   }
   return code;
 }

@@ -1,5 +1,6 @@
 title: Strengthen password reset codes and per-account throttling
-status: raw
+status: shipped
+task: tasks/20251216-sec-password-reset-hardening
 kind: audit-finding
 source: audit 20251216-security
 severity: medium

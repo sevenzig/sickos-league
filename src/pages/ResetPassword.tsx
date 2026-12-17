@@ -3,9 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { Button, Input, Label, Panel } from '@/components/ui';
 
+const TOKEN_LEN = 64;
+
 const ResetPassword: React.FC = () => {
   const [params] = useSearchParams();
-  const [code, setCode] = useState(() => (params.get('token') ?? '').replace(/\D/g, '').slice(0, 6));
+  const initialToken = (params.get('token') ?? '').trim();
+  const [token, setToken] = useState(initialToken);
+  const tokenFromLink = initialToken.length >= 32;
   const navigate = useNavigate();
   const { completeReset } = useAuth();
   const [password, setPassword] = useState('');
@@ -21,10 +25,10 @@ const ResetPassword: React.FC = () => {
     }
     setLoading(true);
     setError(null);
-    const { error: resetError } = await completeReset(code, password);
+    const { error: resetError } = await completeReset(token.trim(), password);
     setLoading(false);
     if (resetError) {
-      setError(resetError.message || 'This code is invalid or has expired');
+      setError(resetError.message || 'This link is invalid or has expired');
       return;
     }
     navigate('/my-leagues', { replace: true });
@@ -42,22 +46,23 @@ const ResetPassword: React.FC = () => {
               <p className="text-red-400 text-label">{error}</p>
             </div>
           )}
-          <div className="space-y-1.5">
-            <Label htmlFor="reset-code">Code</Label>
-            <Input
-              type="text"
-              id="reset-code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="6-digit code"
-              required
-              minLength={6}
-              maxLength={6}
-              pattern="[0-9]{6}"
-            />
-          </div>
+          {!tokenFromLink && (
+            <div className="space-y-1.5">
+              <Label htmlFor="reset-token">Reset link code</Label>
+              <Input
+                type="text"
+                id="reset-token"
+                autoComplete="off"
+                value={token}
+                onChange={(e) =>
+                  setToken(e.target.value.replace(/[^a-fA-F0-9]/g, '').slice(0, TOKEN_LEN))
+                }
+                placeholder="Paste from your email"
+                required
+                minLength={32}
+              />
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="reset-password">New password</Label>
             <Input

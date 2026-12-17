@@ -1,16 +1,21 @@
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { adminPool } from './db.js';
 import { sendTransactionalEmail } from './email.js';
+import { resolveJwtSecret } from './jwtConfig.js';
+import { SESSION_COOKIE_NAME, clearSessionCookie, setSessionCookie } from './sessionCookie.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'local-dev-secret-change-me';
+const JWT_SECRET = resolveJwtSecret();
 const TOKEN_TTL = '30d';
 const RESET_TTL_MS = 15 * 60 * 1000;
+const RESET_LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+const RESET_MAX_FAILURES = 5;
 const APP_BASE_URL = (process.env.APP_BASE_URL || 'http://localhost:5173').replace(/\/$/, '');
 const FORGOT_MESSAGE =
   'If an account exists for that username or email, we sent a code to its email.';
+const RESET_FAIL_MESSAGE = 'This code is invalid or has expired';
 
 const USERNAME_RE = /^[a-zA-Z0-9_]{3,32}$/;
 
@@ -20,22 +25,55 @@ export interface AuthedRequest extends Request {
   isPlatformAdmin?: boolean;
 }
 
-/** Optional auth: attaches userId if a valid Bearer token is present. */
-export function attachUser(req: AuthedRequest, _res: Response, next: NextFunction): void {
+function bearerToken(req: Request): string | null {
   const header = req.headers.authorization;
   if (header?.startsWith('Bearer ')) {
-    try {
-      const payload = jwt.verify(header.slice(7), JWT_SECRET) as jwt.JwtPayload;
-      if (typeof payload.sub === 'string') {
-        req.userId = payload.sub;
-        req.userEmail = typeof payload.email === 'string' ? payload.email : undefined;
-        req.isPlatformAdmin = payload.is_platform_admin === true;
-      }
-    } catch {
-      // invalid/expired token -> treated as anonymous
-    }
+    return header.slice(7);
   }
-  next();
+  return null;
+}
+
+function sessionToken(req: Request): string | null {
+  const cookies = (req as Request & { cookies?: Record<string, string> }).cookies;
+  const fromCookie = cookies?.[SESSION_COOKIE_NAME];
+  if (typeof fromCookie === 'string' && fromCookie.length > 0) {
+    return fromCookie;
+  }
+  return bearerToken(req);
+}
+
+async function loadPlatformAdmin(userId: string): Promise<boolean> {
+  const { rows } = await adminPool.query(
+    'SELECT is_platform_admin FROM auth.users WHERE id = $1',
+    [userId]
+  );
+  return rows[0]?.is_platform_admin === true;
+}
+
+/** Optional auth: session cookie or Bearer; admin flag always from DB. */
+export async function attachUser(
+  req: AuthedRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  const raw = sessionToken(req);
+  if (!raw) {
+    next();
+    return;
+  }
+  try {
+    const payload = jwt.verify(raw, JWT_SECRET) as jwt.JwtPayload;
+    if (typeof payload.sub !== 'string') {
+      next();
+      return;
+    }
+    req.userId = payload.sub;
+    req.userEmail = typeof payload.email === 'string' ? payload.email : undefined;
+    req.isPlatformAdmin = await loadPlatformAdmin(payload.sub);
+    next();
+  } catch {
+    next();
+  }
 }
 
 export function requireUser(req: AuthedRequest, res: Response, next: NextFunction): void {
@@ -64,6 +102,15 @@ function issueToken(userId: string, email: string, isPlatformAdmin: boolean) {
     JWT_SECRET,
     { expiresIn: TOKEN_TTL }
   );
+}
+
+function sendAuthResponse(
+  res: Response,
+  user: ReturnType<typeof publicUser>
+): void {
+  const token = issueToken(user.id, user.email, user.is_platform_admin);
+  setSessionCookie(res, token);
+  res.json({ token, user });
 }
 
 export const authRouter = Router();
@@ -108,8 +155,7 @@ authRouter.post('/signup', async (req, res) => {
        RETURNING id, email, username, created_at, is_platform_admin`,
       [email, username, hash]
     );
-    const user = publicUser(rows[0]);
-    res.json({ token: issueToken(user.id, user.email, user.is_platform_admin), user });
+    sendAuthResponse(res, publicUser(rows[0]));
   } catch (err) {
     if ((err as { code?: string }).code === '23505') {
       const detail = String((err as { detail?: string }).detail ?? '');
@@ -125,7 +171,6 @@ authRouter.post('/signup', async (req, res) => {
 
 authRouter.post('/login', async (req, res) => {
   const { email, username, password, identifier } = req.body ?? {};
-  // Accept username OR email (also a combined `identifier` field from the UI).
   const raw =
     (typeof identifier === 'string' && identifier.trim()) ||
     (typeof email === 'string' && email.trim()) ||
@@ -148,15 +193,37 @@ authRouter.post('/login', async (req, res) => {
     res.status(401).json({ error: { message: 'Invalid username/email or password' } });
     return;
   }
-  const user = publicUser(row);
-  res.json({
-    token: issueToken(user.id, user.email, user.is_platform_admin),
-    user,
-  });
+  sendAuthResponse(res, publicUser(row));
+});
+
+authRouter.post('/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
 });
 
 function hashResetToken(raw: string): string {
   return createHash('sha256').update(raw).digest('hex');
+}
+
+function newResetToken(): string {
+  return randomBytes(32).toString('hex');
+}
+
+async function recentResetFailures(userId: string): Promise<number> {
+  const { rows } = await adminPool.query(
+    `SELECT COUNT(*)::int AS n FROM password_reset_attempts
+     WHERE user_id = $1 AND attempted_at > NOW() - ($2::text || ' milliseconds')::interval`,
+    [userId, String(RESET_LOCKOUT_WINDOW_MS)]
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+async function recordResetFailure(userId: string): Promise<void> {
+  await adminPool.query(`INSERT INTO password_reset_attempts (user_id) VALUES ($1)`, [userId]);
+}
+
+async function clearResetFailures(userId: string): Promise<void> {
+  await adminPool.query(`DELETE FROM password_reset_attempts WHERE user_id = $1`, [userId]);
 }
 
 authRouter.post('/forgot-password', async (req, res) => {
@@ -177,8 +244,8 @@ authRouter.post('/forgot-password', async (req, res) => {
     );
     const user = rows[0] as { id: string; email: string } | undefined;
     if (user) {
-      const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-      const tokenHash = hashResetToken(code);
+      const token = newResetToken();
+      const tokenHash = hashResetToken(token);
       const expiresAt = new Date(Date.now() + RESET_TTL_MS);
       await adminPool.query(
         `UPDATE password_reset_tokens
@@ -186,18 +253,18 @@ authRouter.post('/forgot-password', async (req, res) => {
          WHERE user_id = $1 AND used_at IS NULL`,
         [user.id]
       );
+      await clearResetFailures(user.id);
       await adminPool.query(
         `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
          VALUES ($1, $2, $3)`,
         [user.id, tokenHash, expiresAt]
       );
-      const link = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(code)}`;
+      const link = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(token)}`;
       const sent = await sendTransactionalEmail(
         user.email,
-        'Your BQBL password code',
-        `<p>Your password reset code is <strong>${code}</strong>.</p>
-<p><a href="${link}">Reset your password</a></p>
-<p>It expires in 15 minutes. If you did not ask for this, you can ignore this email.</p>`
+        'Reset your BQBL password',
+        `<p><a href="${link}">Reset your password</a></p>
+<p>This link expires in 15 minutes. If you did not ask for this, you can ignore this email.</p>`
       );
       if (!sent.ok) {
         console.error('[auth] password reset email failed:', sent.error);
@@ -214,7 +281,7 @@ authRouter.post('/reset-password', async (req, res) => {
   const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
   const password = req.body?.password;
   if (!token) {
-    res.status(400).json({ error: { message: 'This code is invalid or has expired' } });
+    res.status(400).json({ error: { message: RESET_FAIL_MESSAGE } });
     return;
   }
   if (typeof password !== 'string' || password.length < 6) {
@@ -227,7 +294,7 @@ authRouter.post('/reset-password', async (req, res) => {
   try {
     await client.query('BEGIN');
     const { rows } = await client.query(
-      `SELECT t.id AS token_id, t.expires_at, t.used_at,
+      `SELECT t.id AS token_id, t.expires_at, t.used_at, t.user_id,
               u.id, u.email, u.username, u.created_at, u.is_platform_admin
        FROM password_reset_tokens t
        JOIN auth.users u ON u.id = t.user_id
@@ -236,10 +303,24 @@ authRouter.post('/reset-password', async (req, res) => {
       [tokenHash]
     );
     const row = rows[0];
+    const userId = row?.user_id as string | undefined;
+
+    if (row && userId) {
+      const failures = await recentResetFailures(userId);
+      if (failures >= RESET_MAX_FAILURES) {
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: { message: RESET_FAIL_MESSAGE } });
+        return;
+      }
+    }
+
     const expired = row && new Date(row.expires_at).getTime() <= Date.now();
     if (!row || row.used_at || expired) {
+      if (userId) {
+        await recordResetFailure(userId);
+      }
       await client.query('ROLLBACK');
-      res.status(400).json({ error: { message: 'This code is invalid or has expired' } });
+      res.status(400).json({ error: { message: RESET_FAIL_MESSAGE } });
       return;
     }
 
@@ -253,17 +334,15 @@ authRouter.post('/reset-password', async (req, res) => {
       [row.token_id]
     );
     if (burned.rowCount !== 1) {
+      await recordResetFailure(row.id);
       await client.query('ROLLBACK');
-      res.status(400).json({ error: { message: 'This code is invalid or has expired' } });
+      res.status(400).json({ error: { message: RESET_FAIL_MESSAGE } });
       return;
     }
+    await clearResetFailures(row.id);
     await client.query('COMMIT');
 
-    const user = publicUser(row);
-    res.json({
-      token: issueToken(user.id, user.email, user.is_platform_admin),
-      user,
-    });
+    sendAuthResponse(res, publicUser(row));
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

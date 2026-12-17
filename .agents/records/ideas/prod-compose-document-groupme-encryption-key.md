@@ -1,5 +1,6 @@
 title: Document GROUPME_ENCRYPTION_KEY in production compose and ops
-status: raw
+status: shipped
+task: tasks/20251216-sec-prod-groupme-key-docs
 kind: audit-finding
 source: audit 20251216-security
 severity: medium

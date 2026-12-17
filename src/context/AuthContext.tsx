@@ -117,7 +117,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const signOut = async () => {
-    authSignOut();
+    await authSignOut();
     setUser(null);
   };
 

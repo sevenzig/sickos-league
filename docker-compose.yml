@@ -26,6 +26,7 @@ services:
       DATABASE_URL: postgres://postgres:postgres@db:5432/postgres
       APP_DATABASE_URL: postgres://app_user:app_user@db:5432/postgres
       JWT_SECRET: local-dev-secret-change-me
+      GROUPME_CALLBACK_SECRET: local-dev-groupme-callback-secret
       PHOTOS_DIR: /data/photos
       SQL_DIR: /app/db
       APP_BASE_URL: http://localhost:5173

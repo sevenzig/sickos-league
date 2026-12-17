@@ -1,5 +1,5 @@
 title: SEC-12 — Move session JWT off localStorage (HttpOnly cookie)
 tier: high-risk
-status: open
+status: reviewed
 idea: none
-spec-approved: no
+spec-approved: yes

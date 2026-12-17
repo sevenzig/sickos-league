@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/node';
 import express from 'express';
-import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { migrate } from './db.js';
 import { attachUser, authRouter } from './auth.js';
@@ -15,8 +15,12 @@ import { leagueGroupmeRouter } from './leagueGroupme.js';
 import { groupmeCallbackRouter } from './groupmeCallback.js';
 import { groupmeLinkRouter } from './groupmeLink.js';
 import { startNflKickoffSync } from './nflKickoffs.js';
+import { buildCorsMiddleware } from './corsConfig.js';
+import { securityHeaders } from './securityHeaders.js';
+import { assertGroupMeCallbackSecretConfigured } from './groupmeCallbackSecret.js';
 
 const PORT = Number(process.env.PORT || 3001);
+const GENERIC_500 = 'Internal server error';
 
 if (process.env.SENTRY_DSN) {
   Sentry.init({
@@ -26,20 +30,20 @@ if (process.env.SENTRY_DSN) {
 }
 
 async function main() {
+  assertGroupMeCallbackSecretConfigured();
   await migrate();
 
   const app = express();
-  // Vite proxy (and reverse proxies) set X-Forwarded-For; needed so rate
-  // limits key on the browser IP instead of the proxy's localhost address.
   app.set('trust proxy', 1);
-  app.use(cors());
+  app.use(buildCorsMiddleware());
+  app.use(securityHeaders);
+  app.use(cookieParser());
   app.use(express.json({ limit: '2mb' }));
   app.use(attachUser);
 
   const isProd = process.env.NODE_ENV === 'production';
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    // Local/dev: Vite proxy + repeated signup/login testing exhausts a tiny bucket fast.
     max: isProd ? 30 : 500,
     standardHeaders: true,
     legacyHeaders: false,
@@ -90,7 +94,11 @@ async function main() {
     if (process.env.SENTRY_DSN) {
       Sentry.captureException(err);
     }
-    res.status(500).json({ error: { message: err.message || 'Internal server error' } });
+    if (err.message === 'CORS not allowed') {
+      res.status(403).json({ error: { message: 'Forbidden' } });
+      return;
+    }
+    res.status(500).json({ error: { message: GENERIC_500 } });
   });
 
   startEmailWorkers();

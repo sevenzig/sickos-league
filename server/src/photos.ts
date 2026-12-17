@@ -4,15 +4,9 @@ import { Router } from 'express';
 import multer from 'multer';
 import { requireUser, type AuthedRequest } from './auth.js';
 import { adminPool } from './db.js';
+import { sniffImageExt } from './imageSniff.js';
 
 export const PHOTOS_DIR = process.env.PHOTOS_DIR || path.resolve(process.cwd(), 'photos');
-
-const EXT_BY_MIME: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-};
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -39,9 +33,9 @@ photosRouter.post('/', requireUser, upload.single('file'), (req: AuthedRequest, 
     res.status(400).json({ error: { message: 'No file provided (field name: file)' } });
     return;
   }
-  const ext = EXT_BY_MIME[file.mimetype];
+  const ext = sniffImageExt(file.buffer);
   if (!ext) {
-    res.status(400).json({ error: { message: `Unsupported image type: ${file.mimetype}` } });
+    res.status(400).json({ error: { message: 'Unsupported or invalid image' } });
     return;
   }
   const userId = req.userId!;
@@ -88,9 +82,9 @@ photosRouter.post('/team/:teamId', requireUser, upload.single('file'), async (re
     res.status(400).json({ error: { message: 'No file provided (field name: file)' } });
     return;
   }
-  const ext = EXT_BY_MIME[file.mimetype];
+  const ext = sniffImageExt(file.buffer);
   if (!ext) {
-    res.status(400).json({ error: { message: `Unsupported image type: ${file.mimetype}` } });
+    res.status(400).json({ error: { message: 'Unsupported or invalid image' } });
     return;
   }
   if (!(await canEditTeam(teamId, req.userId!))) {

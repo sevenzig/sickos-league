@@ -52,8 +52,9 @@ invitesRouter.get('/:code', async (req, res) => {
       is_valid: isValid,
     });
   } catch (err) {
+    console.error('[invites] load failed:', err);
     res.status(500).json({
-      error: { message: (err as Error).message || 'Failed to load invite' },
+      error: { message: 'Failed to load invite' },
     });
   }
 });

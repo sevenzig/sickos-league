@@ -65,6 +65,7 @@ Set these variables on the **api** service. Use `server/.env` or your compose en
 | `GROUPME_ENCRYPTION_KEY` | Yes in production | Run `openssl rand -base64 32`. Paste the result into this variable. |
 | `GROUPME_DRY_RUN` | Optional | Set to `1` for a test. The API logs messages and does not call GroupMe. Remove `1` when you go live. |
 | `GROUPME_SKIP_VALIDATION` | Optional | Set to `1` only in dev when you use fake GroupMe ids. Do not set in production. |
+| `GROUPME_CALLBACK_SECRET` | Yes in production | Random string (≥16 chars). Use the same value in the bot callback URL (see Part 3). |
 | `GROUPME_POLL_MS` | Optional | Poll interval for the outbox. Default is 30000 ms. |
 
 1. Edit the environment file.
@@ -76,10 +77,12 @@ Set these variables on the **api** service. Use `server/.env` or your compose en
 GroupMe must send HTTPS POST requests to the API.
 
 1. Choose your public API hostname. Example: `https://api.league.example.com`.
-2. Build the callback URL: `https://<api-host>/api/groupme/callback`.
-3. Open your reverse proxy or firewall rules.
-4. Route HTTPS traffic for that host to the API on port 3001.
-5. Confirm TLS is valid. GroupMe may reject invalid certificates.
+2. Generate a callback secret: `openssl rand -hex 24`. Set it as `GROUPME_CALLBACK_SECRET` on the API.
+3. Build the callback URL: `https://<api-host>/api/groupme/callback?token=<GROUPME_CALLBACK_SECRET>` (or configure GroupMe to send `Authorization: Bearer <secret>` if your setup supports it).
+4. Open your reverse proxy or firewall rules.
+5. Route HTTPS traffic for that host to the API on port 3001.
+6. Confirm TLS is valid. GroupMe may reject invalid certificates.
+7. Redact `token=` query values in access logs.
 
 **Warning:** Do not log full outbound URLs to `api.groupme.com`. The bot access token can appear in the query string of those requests.
 

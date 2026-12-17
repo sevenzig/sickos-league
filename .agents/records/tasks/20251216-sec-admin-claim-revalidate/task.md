@@ -1,5 +1,5 @@
 title: SEC-15 — Revalidate platform admin on /api/auth/me
 tier: standard
-status: open
+status: reviewed
 idea: none
-spec-approved: no
+spec-approved: yes

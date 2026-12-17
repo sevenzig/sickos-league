@@ -11,6 +11,7 @@ import {
   getLinkForSender,
   resolveLeagueByGroupId,
 } from './groupmeCommands.js';
+import { groupMeCallbackAuthorized } from './groupmeCallbackSecret.js';
 import { commandArgs, commandVerb, messageMentionsBot, parseCommandLine } from './groupmeMention.js';
 import { replyGroupMeInLeague } from './groupme.js';
 import { adminPool } from './db.js';
@@ -22,28 +23,48 @@ const callbackLimiter = rateLimit({
   max: isProd ? 120 : 2000,
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    const body = req.body as { sender_id?: string };
-    return body?.sender_id ?? req.ip ?? 'unknown';
-  },
+  keyGenerator: (req) => req.ip ?? 'unknown',
   message: { error: { message: 'Too many requests' } },
 });
+
+const linkGuessMaxPerMinute = isProd ? 30 : 200;
+const linkGuessByIp = new Map<string, { count: number; resetAt: number }>();
+
+function linkGuessAllowed(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 60_000;
+  let entry = linkGuessByIp.get(ip);
+  if (!entry || now >= entry.resetAt) {
+    entry = { count: 0, resetAt: now + windowMs };
+    linkGuessByIp.set(ip, entry);
+  }
+  entry.count += 1;
+  return entry.count <= linkGuessMaxPerMinute;
+}
 
 const commandCooldownMs = isProd ? 10_000 : 1_000;
 const lastCommandAt = new Map<string, number>();
 
-function onCooldown(senderId: string): boolean {
+function commandCooldownKey(groupId: string, senderId: string): string {
+  return `${groupId}:${senderId}`;
+}
+
+function onCooldown(groupId: string, senderId: string): boolean {
+  const key = commandCooldownKey(groupId, senderId);
   const now = Date.now();
-  const prev = lastCommandAt.get(senderId) ?? 0;
+  const prev = lastCommandAt.get(key) ?? 0;
   if (now - prev < commandCooldownMs) return true;
-  lastCommandAt.set(senderId, now);
+  lastCommandAt.set(key, now);
   return false;
 }
 
 export const groupmeCallbackRouter = Router();
 
 groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
-  res.status(200).json({ ok: true });
+  if (!groupMeCallbackAuthorized(req)) {
+    res.status(401).json({ error: { message: 'Unauthorized' } });
+    return;
+  }
 
   const body = req.body as {
     text?: string;
@@ -52,6 +73,8 @@ groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
     sender_type?: string;
     system?: boolean;
   };
+
+  res.status(200).json({ ok: true });
 
   if (body.system || body.sender_type !== 'user') return;
   const groupId = String(body.group_id ?? '');
@@ -62,11 +85,15 @@ groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
   const ctx = await resolveLeagueByGroupId(groupId);
   if (!ctx?.bot_name) return;
   if (!messageMentionsBot(text, ctx.bot_name)) return;
-  if (onCooldown(senderId)) return;
+  if (onCooldown(groupId, senderId)) return;
 
   const commandLine = parseCommandLine(text, ctx.bot_name);
   const verb = commandVerb(commandLine);
   const args = commandArgs(commandLine);
+
+  if (verb === 'link' && !linkGuessAllowed(req.ip ?? 'unknown')) {
+    return;
+  }
 
   try {
     let reply: string | null = null;
