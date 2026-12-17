@@ -95,3 +95,27 @@ export function resolveTeamInput(raw: string): TeamResolveResult {
   }
   return { kind: 'unknown' };
 }
+
+/**
+ * Tokenize whitespace-split args into team name tokens.
+ * Tries bigrams first so "kansas city" and "new england" work alongside
+ * single-word inputs like "PHI" in the same command.
+ */
+export function parseTeamTokens(args: string[]): string[] {
+  const clean = args.map((a) => a.replace(/,/g, '').trim()).filter(Boolean);
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < clean.length) {
+    if (i + 1 < clean.length) {
+      const bigram = `${clean[i]} ${clean[i + 1]}`;
+      if (resolveTeamInput(bigram).kind !== 'unknown') {
+        tokens.push(bigram);
+        i += 2;
+        continue;
+      }
+    }
+    tokens.push(clean[i]);
+    i++;
+  }
+  return tokens;
+}

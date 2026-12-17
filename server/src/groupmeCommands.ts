@@ -1,7 +1,7 @@
 import { adminPool } from './db.js';
 
 import { buildPublicLeagueUrl } from './publicAppUrl.js';
-import { resolveTeamInput } from './groupmeTeamResolver.js';
+import { parseTeamTokens, resolveTeamInput } from './groupmeTeamResolver.js';
 
 export interface LeagueGroupContext {
   league_id: string;
@@ -322,12 +322,14 @@ export async function setLineupReply(
 ): Promise<string> {
   const openWeek = await currentOpenWeek(leagueId);
 
-  if (rawTeams.length === 0) {
+  const teams = parseTeamTokens(rawTeams);
+
+  if (teams.length === 0) {
     return `Send: start <team> <team> (e.g. start eagles chiefs)`;
   }
 
   const resolved: string[] = [];
-  for (const raw of rawTeams) {
+  for (const raw of teams) {
     const result = resolveTeamInput(raw);
     if (result.kind === 'unknown') {
       return `Unknown team "${raw}". Use name, city, or abbreviation (e.g. eagles, philadelphia, PHI).`;

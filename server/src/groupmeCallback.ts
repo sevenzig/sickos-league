@@ -134,8 +134,7 @@ groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
       if (!link) {
         reply = `Link your team first — open Lineups in the app for a code, then @${ctx.bot_name} link <code>.`;
       } else if (verb === 'start') {
-        const rawTeams = args.map((a) => a.replace(/,/g, '').trim()).filter(Boolean);
-        reply = await setLineupReply(link.fantasy_team_id, link.user_id, ctx.league_id, rawTeams);
+        reply = await setLineupReply(link.fantasy_team_id, link.user_id, ctx.league_id, args);
       } else if (verb === 'roster' || verb === 'teams' || verb === 'starts') {
         reply = await buildRosterReply(link.fantasy_team_id, ctx.league_id);
       } else if (verb === 'matchup' || verb === 'mygame' || verb === 'score') {
