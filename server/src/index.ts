@@ -10,6 +10,10 @@ import { photosRouter, PHOTOS_DIR } from './photos.js';
 import { leagueJoinRouter } from './leagueJoin.js';
 import { invitesRouter } from './invites.js';
 import { startEmailWorkers } from './email.js';
+import { startGroupMeWorkers } from './groupme.js';
+import { leagueGroupmeRouter } from './leagueGroupme.js';
+import { groupmeCallbackRouter } from './groupmeCallback.js';
+import { groupmeLinkRouter } from './groupmeLink.js';
 import { startNflKickoffSync } from './nflKickoffs.js';
 
 const PORT = Number(process.env.PORT || 3001);
@@ -69,11 +73,14 @@ async function main() {
   app.use('/api/auth/forgot-password', resetLimiter);
   app.use('/api/auth/reset-password', resetLimiter);
   app.use('/api/auth', authLimiter, authRouter);
+  app.use('/api/groupme', groupmeCallbackRouter);
   app.use('/api', apiLimiter);
   app.use('/api/rpc', rpcRouter);
   app.use('/api/db', tablesRouter);
   app.use('/api/photos', photosRouter);
   app.use('/api/leagues', leagueJoinRouter);
+  app.use('/api/leagues', leagueGroupmeRouter);
+  app.use('/api/leagues', groupmeLinkRouter);
   app.use('/api/invites', invitesRouter);
   app.use('/photos', express.static(PHOTOS_DIR, { fallthrough: false }));
 
@@ -87,6 +94,7 @@ async function main() {
   });
 
   startEmailWorkers();
+  startGroupMeWorkers();
   startNflKickoffSync();
   app.listen(PORT, () => console.log(`API listening on :${PORT}`));
 }

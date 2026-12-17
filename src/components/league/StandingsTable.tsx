@@ -87,11 +87,11 @@ const StandingsTable: React.FC<StandingsTableProps> = ({ leagueId }) => {
 
   if (loading) {
     return (
-      <Panel padding="default">
-        <h3 className="text-heading text-slate-50 mb-4">Standings</h3>
+      <Panel padding="md">
+        <h3 className="text-heading text-slate-50 mb-3">Standings</h3>
         <div className="animate-pulse space-y-2">
           {Array.from({ length: 8 }, (_, i) => (
-            <div key={i} className="bg-slate-700 rounded-md h-12" />
+            <div key={i} className="bg-slate-700 rounded-md h-10" />
           ))}
         </div>
       </Panel>
@@ -100,8 +100,8 @@ const StandingsTable: React.FC<StandingsTableProps> = ({ leagueId }) => {
 
   if (error) {
     return (
-      <Panel padding="default">
-        <h3 className="text-heading text-slate-50 mb-4">Standings</h3>
+      <Panel padding="md">
+        <h3 className="text-heading text-slate-50 mb-3">Standings</h3>
         <div className="bg-red-900/20 border border-red-700 rounded-md p-3">
           <p className="text-red-400 text-label">{error}</p>
         </div>
@@ -111,8 +111,8 @@ const StandingsTable: React.FC<StandingsTableProps> = ({ leagueId }) => {
 
   if (standings.length === 0) {
     return (
-      <Panel padding="default">
-        <h3 className="text-heading text-slate-50 mb-4">Standings</h3>
+      <Panel padding="md">
+        <h3 className="text-heading text-slate-50 mb-3">Standings</h3>
         <div className="text-center py-6">
           <p className="text-slate-400 text-body">No standings data yet</p>
           <p className="text-slate-400 text-label mt-1">
@@ -124,11 +124,11 @@ const StandingsTable: React.FC<StandingsTableProps> = ({ leagueId }) => {
   }
 
   return (
-    <Panel padding="default">
-      <h3 className="text-heading text-slate-50 mb-4">Standings</h3>
+    <Panel padding="md">
+      <h3 className="text-heading text-slate-50 mb-3">Standings</h3>
 
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed min-w-[32rem]">
+        <table className="w-full table-fixed min-w-[20rem]">
           <colgroup>
             <col className="w-12" />
             <col />
@@ -139,12 +139,12 @@ const StandingsTable: React.FC<StandingsTableProps> = ({ leagueId }) => {
           </colgroup>
           <thead>
             <tr className="border-b border-slate-600">
-              <th className="text-left py-2 pr-2 text-slate-400 text-caption uppercase tracking-wide">#</th>
-              <th className="text-left py-2 pr-2 text-slate-400 text-caption uppercase tracking-wide">Team</th>
-              <th className="text-center py-2 px-1 text-slate-400 text-caption uppercase tracking-wide">W-L-T</th>
-              <th className="text-right py-2 px-1 text-slate-400 text-caption uppercase tracking-wide">PF</th>
-              <th className="text-right py-2 px-1 text-slate-400 text-caption uppercase tracking-wide">%</th>
-              <th className="text-right py-2 pl-1 text-slate-400 text-caption uppercase tracking-wide">Streak</th>
+              <th className="text-left py-1.5 pr-2 text-slate-500 text-caption uppercase tracking-wide">#</th>
+              <th className="text-left py-1.5 pr-2 text-slate-500 text-caption uppercase tracking-wide">Team</th>
+              <th className="text-center py-1.5 px-1 text-slate-500 text-caption uppercase tracking-wide">W-L-T</th>
+              <th className="text-right py-1.5 px-1 text-slate-500 text-caption uppercase tracking-wide">PF</th>
+              <th className="text-right py-1.5 px-1 text-slate-500 text-caption uppercase tracking-wide">%</th>
+              <th className="text-right py-1.5 pl-1 text-slate-500 text-caption uppercase tracking-wide">Stk</th>
             </tr>
           </thead>
           <tbody>
@@ -153,57 +153,57 @@ const StandingsTable: React.FC<StandingsTableProps> = ({ leagueId }) => {
                 key={team.fantasy_team_id || team.rank}
                 className="border-b border-slate-700/50 last:border-b-0"
               >
-                <td className="py-3 pr-2">
+                <td className="py-2 pr-2">
                   <Badge
                     variant={
                       team.rank === 1 ? 'warning' : team.rank <= 4 ? 'success' : 'default'
                     }
-                    className="justify-center w-6 h-6 p-0 font-bold"
+                    className="justify-center w-6 h-6 p-0 text-caption font-bold"
                   >
                     {team.rank}
                   </Badge>
                 </td>
-                <td className="py-3 pr-2 min-w-0">
+                <td className="py-2 pr-2 min-w-0">
                   <button
                     type="button"
                     onClick={() => setRosterTeam(team)}
-                    className="flex items-center gap-2 min-w-0 w-full text-left rounded-md hover:bg-slate-700/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors"
+                    className="flex items-center gap-2 min-w-0 w-full text-left rounded-md hover:bg-slate-700/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors"
                     aria-label={`View ${team.team_name} roster`}
                   >
                     <FantasyTeamAvatar teamName={team.team_name} logoUrl={team.logo_url} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-white font-medium text-label truncate">
+                      <div className="text-slate-100 font-medium text-label truncate">
                         {team.team_name}
                       </div>
                       {team.manager_email && (
-                        <div className="text-slate-400 text-caption truncate">
+                        <div className="text-slate-500 text-caption truncate">
                           {team.manager_email.split('@')[0]}
                         </div>
                       )}
                     </div>
                   </button>
                 </td>
-                <td className="py-3 px-1 text-center">
+                <td className="py-2 px-1 text-center">
                   <span className="text-slate-300 text-label font-mono tabular-nums">
                     {team.wins}-{team.losses}-{team.ties}
                   </span>
                 </td>
-                <td className="py-3 px-1 text-right">
+                <td className="py-2 px-1 text-right">
                   <span className="text-slate-300 text-label font-mono tabular-nums">
                     {Number(team.points_for || 0).toFixed(0)}
                   </span>
                 </td>
-                <td className="py-3 px-1 text-right">
+                <td className="py-2 px-1 text-right">
                   <span className="text-slate-300 text-label font-mono tabular-nums">
                     {(Number(team.win_percentage || 0) * 100).toFixed(0)}
                   </span>
                 </td>
-                <td className="py-3 pl-1 text-right">
+                <td className="py-2 pl-1 text-right">
                   <span className={`text-label font-mono tabular-nums ${
                     team.streak.startsWith('W')
-                      ? 'text-green-400'
+                      ? 'text-success'
                       : team.streak.startsWith('L')
-                      ? 'text-red-400'
+                      ? 'text-danger'
                       : 'text-slate-400'
                   }`}>
                     {team.streak}

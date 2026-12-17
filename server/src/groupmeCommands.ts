@@ -1,0 +1,333 @@
+import { adminPool } from './db.js';
+
+import { buildPublicLeagueUrl } from './publicAppUrl.js';
+
+export interface LeagueGroupContext {
+  league_id: string;
+  league_name: string;
+  group_id: string;
+  bot_name: string;
+}
+
+export async function resolveLeagueByGroupId(groupId: string): Promise<LeagueGroupContext | null> {
+  const { rows } = await adminPool.query(
+    `SELECT c.league_id, l.name AS league_name, c.group_id, c.bot_name
+     FROM league_groupme_config c
+     JOIN leagues l ON l.id = c.league_id
+     WHERE c.enabled = TRUE
+       AND c.group_id = $1
+       AND _groupme_config_ready(c.league_id)`,
+    [groupId]
+  );
+  const row = rows[0] as LeagueGroupContext | undefined;
+  if (!row?.league_id) return null;
+  return row;
+}
+
+export async function getLinkForSender(
+  groupId: string,
+  senderId: string
+): Promise<{ user_id: string; fantasy_team_id: string; league_id: string } | null> {
+  const { rows } = await adminPool.query(
+    `SELECT user_id, fantasy_team_id, league_id
+     FROM groupme_user_links
+     WHERE group_id = $1 AND sender_id = $2`,
+    [groupId, senderId]
+  );
+  return (rows[0] as { user_id: string; fantasy_team_id: string; league_id: string }) ?? null;
+}
+
+export async function consumeLinkCode(params: {
+  leagueId: string;
+  groupId: string;
+  senderId: string;
+  code: string;
+}): Promise<{ ok: true; teamName: string } | { ok: false; error: string }> {
+  const normalized = params.code.trim().toUpperCase();
+  if (!normalized) return { ok: false, error: 'Missing link code.' };
+
+  const client = await adminPool.connect();
+  try {
+    await client.query('BEGIN');
+    const { rows: codeRows } = await client.query(
+      `SELECT id, league_id, user_id, expires_at, used_at
+       FROM groupme_link_codes
+       WHERE UPPER(code) = $1
+       FOR UPDATE`,
+      [normalized]
+    );
+    const codeRow = codeRows[0] as
+      | { id: string; league_id: string; user_id: string; expires_at: Date; used_at: Date | null }
+      | undefined;
+    if (!codeRow || codeRow.used_at) {
+      await client.query('ROLLBACK');
+      return { ok: false, error: 'Invalid or used link code.' };
+    }
+    if (codeRow.league_id !== params.leagueId) {
+      await client.query('ROLLBACK');
+      return { ok: false, error: 'Code is for a different league.' };
+    }
+    if (new Date(codeRow.expires_at) < new Date()) {
+      await client.query('ROLLBACK');
+      return { ok: false, error: 'Link code expired — generate a new one in the app.' };
+    }
+
+    const { rows: teamRows } = await client.query(
+      `SELECT id, team_name FROM fantasy_teams
+       WHERE league_id = $1 AND manager_user_id = $2
+       LIMIT 2`,
+      [params.leagueId, codeRow.user_id]
+    );
+    if (teamRows.length !== 1) {
+      await client.query('ROLLBACK');
+      return { ok: false, error: 'Account must manage exactly one team in this league.' };
+    }
+    const team = teamRows[0] as { id: string; team_name: string };
+
+    await client.query(`UPDATE groupme_link_codes SET used_at = NOW() WHERE id = $1`, [codeRow.id]);
+    await client.query(
+      `INSERT INTO groupme_user_links (group_id, sender_id, league_id, user_id, fantasy_team_id)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (group_id, sender_id) DO UPDATE SET
+         league_id = EXCLUDED.league_id,
+         user_id = EXCLUDED.user_id,
+         fantasy_team_id = EXCLUDED.fantasy_team_id,
+         linked_at = NOW()`,
+      [params.groupId, params.senderId, params.leagueId, codeRow.user_id, team.id]
+    );
+    await client.query('COMMIT');
+    return { ok: true, teamName: team.team_name };
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function currentOpenWeek(leagueId: string): Promise<number> {
+  const { rows } = await adminPool.query(
+    `SELECT COALESCE(MIN(w.week_number), 1) AS week
+     FROM weeks w
+     WHERE w.league_id = $1 AND NOT w.is_locked`,
+    [leagueId]
+  );
+  return Number(rows[0]?.week ?? 1);
+}
+
+async function latestScoredWeek(leagueId: string): Promise<number | null> {
+  const { rows } = await adminPool.query(
+    `SELECT MAX(lm.week) AS week
+     FROM league_matchups lm
+     WHERE lm.league_id = $1
+       AND lm.is_complete
+       AND lm.team1_score IS NOT NULL
+       AND lm.team2_score IS NOT NULL`,
+    [leagueId]
+  );
+  const w = rows[0]?.week;
+  return w == null ? null : Number(w);
+}
+
+export async function buildHelpText(leagueId: string): Promise<string> {
+  return (
+    `Commands (mention me):\n` +
+    `link <code> — connect your team (get code in app)\n` +
+    `unlink · roster · matchup · lineup · scores · standings · help\n` +
+    buildPublicLeagueUrl(leagueId, 'lineups')
+  );
+}
+
+export async function buildRosterReply(fantasyTeamId: string, leagueId: string): Promise<string> {
+  const openWeek = await currentOpenWeek(leagueId);
+  const { rows: roster } = await adminPool.query(
+    `SELECT t.name AS abbr
+     FROM fantasy_team_rosters ftr
+     JOIN teams t ON t.uuid_id = ftr.nfl_team_id
+     WHERE ftr.fantasy_team_id = $1
+     ORDER BY t.name`,
+    [fantasyTeamId]
+  );
+  const { rows: startRows } = await adminPool.query(
+    `WITH counts AS (
+       SELECT t.name AS abbr, COUNT(*)::int AS cnt
+       FROM fantasy_lineups fl
+       JOIN weeks w ON w.league_id = $2 AND w.week_number = fl.week AND w.is_locked
+       CROSS JOIN LATERAL unnest(fl.active_nfl_teams) AS starter(nfl_id)
+       JOIN teams t ON t.uuid_id = starter.nfl_id
+       WHERE fl.fantasy_team_id = $1
+       GROUP BY t.name
+     )
+     SELECT abbr, cnt FROM counts ORDER BY cnt DESC, abbr`,
+    [fantasyTeamId, leagueId]
+  );
+  const startMap = new Map(startRows.map((r: { abbr: string; cnt: number }) => [r.abbr, r.cnt]));
+  const rosterLines = roster.map((r: { abbr: string }) => {
+    const cnt = startMap.get(r.abbr) ?? 0;
+    return `${r.abbr} (starts×${cnt})`;
+  });
+
+  const { rows: lineupRow } = await adminPool.query(
+    `SELECT active_nfl_teams FROM fantasy_lineups WHERE fantasy_team_id = $1 AND week = $2`,
+    [fantasyTeamId, openWeek]
+  );
+  let startersNote = 'Lineup: not saved this week';
+  if (lineupRow[0]) {
+    const ids = (lineupRow[0] as { active_nfl_teams: string[] }).active_nfl_teams ?? [];
+    const { rows: abbrs } = await adminPool.query(
+      `SELECT name FROM teams WHERE uuid_id = ANY($1::uuid[]) ORDER BY name`,
+      [ids]
+    );
+    const names = abbrs.map((a: { name: string }) => a.name).join(', ');
+    startersNote = `Week ${openWeek} starters: ${names || '(empty)'}`;
+  }
+
+  return `Your roster:\n${rosterLines.join('\n')}\n${startersNote}`;
+}
+
+export async function buildMatchupReply(fantasyTeamId: string, leagueId: string): Promise<string> {
+  const openWeek = await currentOpenWeek(leagueId);
+  const tryWeek = async (week: number): Promise<string | null> => {
+    const { rows } = await adminPool.query(
+      `SELECT lm.week,
+              ft1.team_name AS t1, ft2.team_name AS t2,
+              lm.team1_score AS s1, lm.team2_score AS s2,
+              lm.fantasy_team1_id, lm.fantasy_team2_id
+       FROM league_matchups lm
+       JOIN fantasy_teams ft1 ON ft1.id = lm.fantasy_team1_id
+       JOIN fantasy_teams ft2 ON ft2.id = lm.fantasy_team2_id
+       WHERE lm.league_id = $1
+         AND lm.week = $2
+         AND lm.is_complete
+         AND lm.team1_score IS NOT NULL
+         AND lm.team2_score IS NOT NULL
+         AND (lm.fantasy_team1_id = $3 OR lm.fantasy_team2_id = $3)`,
+      [leagueId, week, fantasyTeamId]
+    );
+    const m = rows[0] as
+      | {
+          week: number;
+          t1: string;
+          t2: string;
+          s1: string;
+          s2: string;
+          fantasy_team1_id: string;
+        }
+      | undefined;
+    if (!m) return null;
+    const youFirst = m.fantasy_team1_id === fantasyTeamId;
+    const you = youFirst ? m.t1 : m.t2;
+    const opp = youFirst ? m.t2 : m.t1;
+    const ys = youFirst ? m.s1 : m.s2;
+    const os = youFirst ? m.s2 : m.s1;
+    return `Week ${m.week} — ${you} ${ys} vs ${opp} ${os}`;
+  };
+
+  const current = await tryWeek(openWeek);
+  if (current) return current;
+
+  const { rows } = await adminPool.query(
+    `SELECT MAX(lm.week) AS week
+     FROM league_matchups lm
+     WHERE lm.league_id = $1
+       AND lm.is_complete
+       AND (lm.fantasy_team1_id = $2 OR lm.fantasy_team2_id = $2)`,
+    [leagueId, fantasyTeamId]
+  );
+  const lastWeek = rows[0]?.week ? Number(rows[0].week) : null;
+  if (lastWeek) {
+    const prior = await tryWeek(lastWeek);
+    if (prior) return prior;
+  }
+  return `No finalized matchup found yet.`;
+}
+
+export async function buildLineupReply(fantasyTeamId: string, leagueId: string): Promise<string> {
+  const week = await currentOpenWeek(leagueId);
+  const { rows } = await adminPool.query(
+    `SELECT fl.active_nfl_teams
+     FROM fantasy_lineups fl
+     WHERE fl.fantasy_team_id = $1 AND fl.week = $2`,
+    [fantasyTeamId, week]
+  );
+  if (!rows[0]) {
+    return `Week ${week}: lineup not saved.\n${buildPublicLeagueUrl(leagueId, 'lineups')}`;
+  }
+  const ids = (rows[0] as { active_nfl_teams: string[] }).active_nfl_teams ?? [];
+  const { rows: starters } = await adminPool.query(
+    `SELECT t.name AS abbr,
+            m.game_time
+     FROM unnest($1::uuid[]) WITH ORDINALITY AS s(nfl_id, ord)
+     JOIN teams t ON t.uuid_id = s.nfl_id
+     LEFT JOIN matchups m ON m.week = $2 AND (m.team1_id = t.id OR m.team2_id = t.id)
+     ORDER BY s.ord`,
+    [ids, week]
+  );
+  const lines = starters.map((r: { abbr: string; game_time: Date | null }) => {
+    const gt = r.game_time
+      ? new Date(r.game_time).toLocaleString('en-US', {
+          timeZone: 'America/New_York',
+          weekday: 'short',
+          hour: 'numeric',
+          minute: '2-digit',
+          timeZoneName: 'short',
+        })
+      : 'kickoff TBD';
+    return `${r.abbr} — ${gt}`;
+  });
+  return `Week ${week} starters:\n${lines.join('\n') || '(empty)'}`;
+}
+
+export async function buildScoresReply(leagueId: string, weekArg?: string): Promise<string> {
+  let week: number;
+  if (weekArg && /^\d+$/.test(weekArg)) {
+    week = Number(weekArg);
+  } else {
+    const latest = await latestScoredWeek(leagueId);
+    week = latest ?? (await currentOpenWeek(leagueId));
+  }
+
+  const { rows } = await adminPool.query(
+    `SELECT ft1.team_name AS t1, ft2.team_name AS t2, lm.team1_score AS s1, lm.team2_score AS s2, lm.is_complete
+     FROM league_matchups lm
+     JOIN fantasy_teams ft1 ON ft1.id = lm.fantasy_team1_id
+     JOIN fantasy_teams ft2 ON ft2.id = lm.fantasy_team2_id
+     WHERE lm.league_id = $1 AND lm.week = $2
+     ORDER BY ft1.team_name`,
+    [leagueId, week]
+  );
+  if (rows.length === 0) {
+    return `Week ${week}: no matchups scheduled.`;
+  }
+  const allScored = rows.every((r: { is_complete: boolean }) => r.is_complete);
+  const header = allScored ? `Week ${week} scores` : `Week ${week} — scores pending`;
+  const lines = rows.map(
+    (r: { t1: string; t2: string; s1: string | null; s2: string | null; is_complete: boolean }) => {
+      if (r.is_complete && r.s1 != null && r.s2 != null) {
+        return `${r.t1} ${r.s1} — ${r.s2} ${r.t2}`;
+      }
+      return `${r.t1} vs ${r.t2}`;
+    }
+  );
+  return [header, ...lines].join('\n');
+}
+
+export async function buildStandingsReply(leagueId: string): Promise<string> {
+  const { rows } = await adminPool.query(
+    `SELECT team_name, wins, losses, ties, rank
+     FROM v_league_standings
+     WHERE league_id = $1
+     ORDER BY rank NULLS LAST, team_name`,
+    [leagueId]
+  );
+  if (rows.length === 0) return 'No standings yet.';
+  const lines = rows.map(
+    (r: { team_name: string; wins: number; losses: number; ties: number; rank: number }) =>
+      `${r.rank ?? '-'}. ${r.team_name} ${r.wins}-${r.losses}-${r.ties}`
+  );
+  let text = `Standings:\n${lines.join('\n')}`;
+  if (text.length > 3500) {
+    text = `${text.slice(0, 3480)}\n… see app: ${buildPublicLeagueUrl(leagueId, 'standings')}`;
+  }
+  return text;
+}

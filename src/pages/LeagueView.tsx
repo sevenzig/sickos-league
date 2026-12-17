@@ -47,6 +47,7 @@ const LeagueView: React.FC = () => {
   const [playoffTeams, setPlayoffTeams] = useState<number>(4);
   const [regularSeasonWeeks, setRegularSeasonWeeks] = useState(REGULAR_SEASON_WEEKS);
   const [leagueSeason, setLeagueSeason] = useState<number>(CURRENT_SEASON);
+  const [rosterByFantasyTeamId, setRosterByFantasyTeamId] = useState<Record<string, string[]>>({});
 
   // A week is locked when its weeks row is locked (surfaced per matchup by get_league_schedule)
   const isWeekLocked = useCallback(
@@ -88,7 +89,7 @@ const LeagueView: React.FC = () => {
 
         const fullLeagueId = await MultiLeagueApi.resolveLeagueId(leagueId);
 
-        const [teams, leagueSchedule, nflTeamsResult, details] = await Promise.all([
+        const [teams, leagueSchedule, nflTeamsResult, details, leagueRosters] = await Promise.all([
           MultiLeagueApi.getLeagueFantasyTeams(fullLeagueId),
           MultiLeagueApi.getLeagueSchedule(fullLeagueId).catch(err => {
             console.error('Error loading schedule (might not be generated yet):', err);
@@ -96,6 +97,10 @@ const LeagueView: React.FC = () => {
           }),
           db.from('teams').select('uuid_id, name'),
           MultiLeagueApi.getLeagueDetails(fullLeagueId).catch(() => null),
+          MultiLeagueApi.getLeagueRosters(fullLeagueId).catch(err => {
+            console.error('Error loading league rosters:', err);
+            return [];
+          }),
         ]);
         if (details?.playoff_teams) setPlayoffTeams(details.playoff_teams);
         if (details?.regular_season_weeks) setRegularSeasonWeeks(details.regular_season_weeks);
@@ -121,10 +126,16 @@ const LeagueView: React.FC = () => {
           }
         }
 
+        const rosterMap: Record<string, string[]> = {};
+        leagueRosters.forEach(entry => {
+          (rosterMap[entry.fantasy_team_id] ||= []).push(entry.nfl_team_name);
+        });
+
         setFantasyTeams(teams);
         setSchedule(leagueSchedule);
         setLineups(lineupRows);
         setNflTeamNames(nameByUuid);
+        setRosterByFantasyTeamId(rosterMap);
         setIsDataLoaded(true);
       } catch (err) {
         console.error('Error loading league data:', err);
@@ -169,6 +180,11 @@ const LeagueView: React.FC = () => {
     [lineups, nflTeamNames]
   );
 
+  const rosterNamesFor = useCallback(
+    (fantasyTeamId: string): string[] => rosterByFantasyTeamId[fantasyTeamId] ?? [],
+    [rosterByFantasyTeamId]
+  );
+
   // Matchups for the selected week, in the shape the cards expect
   const weekMatchups = useMemo(() => {
     return schedule
@@ -180,7 +196,7 @@ const LeagueView: React.FC = () => {
       }));
   }, [schedule, selectedWeek]);
 
-  const matchupScores = useMatchupScores(schedule, selectedWeek, weekStats, lineupNamesFor);
+  const matchupScores = useMatchupScores(schedule, selectedWeek, weekStats, lineupNamesFor, rosterNamesFor);
 
   // Season records + W/L/T chart data from finalized matchups
   const { teamRecords, teamWeekResults, teamWeekMatchupDetails } = useMemo(() => {
@@ -200,8 +216,26 @@ const LeagueView: React.FC = () => {
       const team2QBs = lineupNamesFor(m.fantasy_team2_id, m.week);
 
       const sides = [
-        { name: m.fantasy_team1_name, score: s1, oppName: m.fantasy_team2_name, oppScore: s2, qbs: team1QBs, oppQBs: team2QBs },
-        { name: m.fantasy_team2_name, score: s2, oppName: m.fantasy_team1_name, oppScore: s1, qbs: team2QBs, oppQBs: team1QBs },
+        {
+          name: m.fantasy_team1_name,
+          score: s1,
+          oppName: m.fantasy_team2_name,
+          oppScore: s2,
+          qbs: team1QBs,
+          oppQBs: team2QBs,
+          fantasyTeamId: m.fantasy_team1_id,
+          opponentFantasyTeamId: m.fantasy_team2_id,
+        },
+        {
+          name: m.fantasy_team2_name,
+          score: s2,
+          oppName: m.fantasy_team1_name,
+          oppScore: s1,
+          qbs: team2QBs,
+          oppQBs: team1QBs,
+          fantasyTeamId: m.fantasy_team2_id,
+          opponentFantasyTeamId: m.fantasy_team1_id,
+        },
       ];
 
       sides.forEach(side => {
@@ -220,6 +254,8 @@ const LeagueView: React.FC = () => {
           teamQBs: side.qbs,
           opponentQBs: side.oppQBs,
           result,
+          fantasyTeamId: side.fantasyTeamId,
+          opponentFantasyTeamId: side.opponentFantasyTeamId,
         };
       });
     });
@@ -331,7 +367,7 @@ const LeagueView: React.FC = () => {
       {isDataLoaded && (
         <div className="space-y-8">
         {weekMatchups.length > 0 ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-2">
             {weekMatchups.map((matchup) => {
               const key = matchupScoreKey(matchup.team1, matchup.team2, matchup.week);
               const matchupData = matchupScores[key];
@@ -363,7 +399,7 @@ const LeagueView: React.FC = () => {
 
       {/* Bottom row - League Standings and W/L/T Chart side by side */}
       {isDataLoaded && (
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-2">
         {/* League Standings - Left side (1/3 width) */}
         <StandingsTable leagueId={leagueId!} />
 

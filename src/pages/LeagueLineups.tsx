@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { MultiLeagueApi, FantasyTeam, RosterEntry, FantasyLineup, LeagueMatchup } from '../utils/multiLeagueApi';
@@ -13,6 +13,8 @@ import { isArchivedSeason } from '../utils/isArchivedSeason';
 import ArchivedSeasonBanner from '../components/league/ArchivedSeasonBanner';
 import { MIN_STARTS_PER_TEAM } from '../utils/minStarts';
 import { DEFAULT_TIMEZONE, formatKickoff } from '../utils/formatKickoff';
+import { getWeeklyQBPerformancesFromDb } from '../services/database';
+import { computeBqblScore } from '../utils/scoring';
 
 interface LeagueInfo {
   id: string;
@@ -58,7 +60,15 @@ const LeagueLineups: React.FC = () => {
   >({});
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [groupmeLink, setGroupmeLink] = useState<{
+    code: string
+    hint: string
+    expires_at: string
+  } | null>(null);
+  const [groupmeLinkLoading, setGroupmeLinkLoading] = useState(false);
+  const [groupmeLinkError, setGroupmeLinkError] = useState<string | null>(null);
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
+  const [weekStats, setWeekStats] = useState<any[]>([]);
 
   // Load profile timezone for kickoff labels (default America/New_York)
   useEffect(() => {
@@ -207,6 +217,33 @@ const LeagueLineups: React.FC = () => {
     loadWeek(selectedWeek);
   }, [selectedWeek, loadWeek]);
 
+  useEffect(() => {
+    if (!league) return;
+    let cancelled = false;
+    getWeeklyQBPerformancesFromDb(selectedWeek, league.season).then(stats => {
+      if (!cancelled) setWeekStats(stats);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [league, selectedWeek]);
+
+  const perfByTeamName = useMemo(() => {
+    const map: Record<string, any> = {};
+    weekStats.forEach(p => {
+      map[p.team] = p;
+    });
+    return map;
+  }, [weekStats]);
+
+  const showRosterRoleLabels = weekSeeded || weekStats.length > 0;
+
+  const weekScoreForTeam = (teamName: string): number | null => {
+    const perf = perfByTeamName[teamName];
+    if (!perf) return null;
+    return computeBqblScore(perf).total;
+  };
+
   const leagueStarters = league?.teams_started_per_week ?? 1;
   // When seeded, require only eligible (non-bye) roster teams up to the league default.
   const eligibleCount = weekSeeded
@@ -350,15 +387,51 @@ const LeagueLineups: React.FC = () => {
         </div>
       )}
 
+      {myTeam && !archivedSeason && (
+        <Panel className="p-4 sm:p-5 border border-slate-700/40">
+          <h2 className="text-heading text-slate-100 mb-1">GroupMe bot</h2>
+          <p className="text-sm text-slate-400 mb-3">
+            Link your chat account to ask for roster, matchup, and lineup updates by @mentioning the league bot.
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={groupmeLinkLoading}
+              onClick={async () => {
+                if (!leagueId) return;
+                try {
+                  setGroupmeLinkLoading(true);
+                  setGroupmeLinkError(null);
+                  const res = await MultiLeagueApi.createGroupMeLinkCode(leagueId);
+                  setGroupmeLink(res);
+                } catch (err) {
+                  setGroupmeLinkError(err instanceof Error ? err.message : 'Could not create link code');
+                  setGroupmeLink(null);
+                } finally {
+                  setGroupmeLinkLoading(false);
+                }
+              }}
+            >
+              {groupmeLinkLoading ? 'Generating…' : 'Get link code'}
+            </Button>
+            {groupmeLink && (
+              <p className="text-sm text-slate-200 font-mono">{groupmeLink.hint}</p>
+            )}
+          </div>
+          {groupmeLinkError && <p className="text-sm text-red-400 mt-2">{groupmeLinkError}</p>}
+        </Panel>
+      )}
+
       {!hasGameThisWeek && (
-        <Panel className="p-6 text-center text-slate-400">
+        <Panel padding="md" className="text-center text-slate-400">
           No game this week. Only playoff teams with a matchup set a lineup.
         </Panel>
       )}
 
       {hasGameThisWeek && (
-      <Panel className="p-6 sm:p-8">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+      <Panel padding="md">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
           <div>
             <TeamIdentityEditor
               team={myTeam}
@@ -375,15 +448,15 @@ const LeagueLineups: React.FC = () => {
           </div>
           <div className="flex items-center gap-3">
             {weekLocked ? (
-              <span className="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-500/20 text-emerald-400 rounded-lg border border-emerald-500/30 text-xs font-bold uppercase tracking-wider">
-                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
+              <span className="inline-flex items-center gap-1 px-2 py-1 bg-success/15 text-success rounded-md border border-success/25 text-caption font-semibold">
+                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden>
                   <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
                 </svg>
-                Week Locked
+                Week locked
               </span>
             ) : (
-              <span className={`text-xs px-2 py-1 rounded-lg font-bold tabular-nums ${
-                isComplete ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-slate-500/20 text-slate-400 border border-slate-500/30'
+              <span className={`text-caption px-2 py-1 rounded-md font-semibold tabular-nums border ${
+                isComplete ? 'bg-success/15 text-success border-success/25' : 'bg-slate-500/15 text-slate-400 border-slate-600/40'
               }`}>
                 {activeSelected.length}/{startersNeeded}
               </span>
@@ -418,6 +491,8 @@ const LeagueLineups: React.FC = () => {
               const atRisk =
                 starts < MIN_STARTS_PER_TEAM &&
                 MIN_STARTS_PER_TEAM - starts > remainingRsWeeks;
+              const weekPoints = weekScoreForTeam(entry.nfl_team_name);
+              const weekScoreLabel = weekPoints != null ? `${weekPoints} pts` : '—';
               const canSelect =
                 !isSelected &&
                 activeSelected.length < startersNeeded &&
@@ -446,7 +521,7 @@ const LeagueLineups: React.FC = () => {
                     flex flex-col items-center justify-center
                     p-2 sm:p-3 border
                     ${startedSelected
-                      ? 'bg-blue-500/20 text-blue-400 border-blue-500/40 cursor-not-allowed shadow-lg shadow-blue-500/10'
+                      ? 'bg-blue-500/20 text-blue-400 border-blue-500/40 cursor-not-allowed'
                       : kicked
                       ? 'bg-slate-800/20 text-slate-500 border-slate-700/20 cursor-not-allowed opacity-60'
                       : onBye && isSelected
@@ -454,9 +529,9 @@ const LeagueLineups: React.FC = () => {
                       : onBye
                       ? 'bg-slate-800/30 text-slate-500 border-slate-700/30 cursor-not-allowed opacity-60'
                       : isSelected
-                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/30 shadow-lg shadow-emerald-500/10'
+                      ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40 hover:bg-emerald-500/30'
                       : canEdit && canSelect
-                      ? 'bg-slate-800/50 text-slate-200 border-slate-600/40 hover:bg-slate-700/60 hover:border-slate-500/50 hover:shadow-lg'
+                      ? 'bg-slate-800/50 text-slate-200 border-slate-600/40 hover:bg-slate-700/60 hover:border-slate-500/50'
                       : 'bg-slate-800/20 text-slate-500 border-slate-700/20 cursor-not-allowed opacity-60'
                     }
                   `}
@@ -501,9 +576,25 @@ const LeagueLineups: React.FC = () => {
                   >
                     {starts}/{MIN_STARTS_PER_TEAM}
                   </div>
+                  {showRosterRoleLabels && !onBye && (
+                    <div
+                      className={`mt-1 text-caption font-semibold uppercase tracking-wide text-center leading-none ${
+                        isSelected ? 'text-emerald-400/90' : 'text-slate-500'
+                      }`}
+                    >
+                      {isSelected ? 'Started' : 'Benched'}
+                    </div>
+                  )}
+                  <div
+                    className={`mt-1 text-xs sm:text-sm tabular-nums font-bold text-center leading-none ${
+                      weekPoints != null ? 'text-slate-100' : 'text-slate-600'
+                    }`}
+                  >
+                    {weekScoreLabel}
+                  </div>
                   {isSelected && !kicked && !onBye && (
                     <div className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2">
-                      <div className="bg-emerald-500 rounded-full p-0.5 sm:p-1 shadow-lg">
+                      <div className="bg-emerald-500 rounded-full p-0.5 sm:p-1">
                         <svg className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
                           <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
                         </svg>
@@ -512,7 +603,7 @@ const LeagueLineups: React.FC = () => {
                   )}
                   {startedSelected && (
                     <div className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2">
-                      <div className="bg-blue-600 rounded-full p-0.5 sm:p-1 shadow-lg">
+                      <div className="bg-blue-600 rounded-full p-0.5 sm:p-1">
                         <svg className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
                           <path fillRule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clipRule="evenodd" />
                         </svg>

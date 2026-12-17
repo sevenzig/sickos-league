@@ -1,0 +1,3 @@
+# Checks that were already failing or skipped when the .agents workflow was adopted (2026-12-11).
+# Format: <check name>  # <idea file in .agents/records/ideas/>
+# verify.sh and the gates block only NEW problems. Delete a line when its idea ships.

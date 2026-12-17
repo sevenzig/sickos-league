@@ -1,0 +1,32 @@
+#!/bin/sh
+# claude-edit-gate — Claude Code PreToolUse hook for Edit, Write, MultiEdit.
+# Blocks (exit 2) edits under APP_PATHS unless an open task is small tier, or its spec is approved.
+# Everything else (docs, .agents, config, tests outside APP_PATHS) passes.
+# Override for a session: AGENTS_SKIP_GATE=1 in the environment Claude Code starts in.
+set -u
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# gate-lib derives the repo root from $0 (.agents/<dir>/<file> -> ../..), same depth as scripts/.
+. "$script_dir/../scripts/gate-lib.sh"
+
+[ "${AGENTS_SKIP_GATE:-}" = "1" ] && exit 0
+
+input=$(cat)
+path=$(printf '%s' "$input" | sed -n 's/.*"file_path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+[ -n "$path" ] || exit 0
+
+# make the path relative to the repo root
+case $path in "$root"/*) rel=${path#"$root"/} ;; /*) exit 0 ;; *) rel=$path ;; esac
+under_app_paths "$rel" || exit 0
+
+block() {
+  echo "edit gate: blocked edit of $rel — $1" >&2
+  echo "edit gate: start with the 'add' or 'edit' skill so the task has a tier and an approved spec." >&2
+  exit 2
+}
+
+task=$(open_task)
+[ -n "$task" ] || block "no open task in $(cfg RECORDS)/tasks/"
+tier=$(task_field "$task/task.md" tier)
+[ "$tier" = "small" ] && exit 0
+[ "$(task_field "$task/task.md" spec-approved)" = "yes" ] || block "task $(basename "$task") ($tier) has spec-approved: no"
+exit 0

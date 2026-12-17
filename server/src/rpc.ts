@@ -48,6 +48,8 @@ const RPC_ALLOWLIST = new Set([
   'remove_league_member',
   'transfer_commissioner',
   'delete_league',
+  'get_league_groupme_config',
+  'save_league_groupme_config',
 ]);
 
 interface FnSignature {

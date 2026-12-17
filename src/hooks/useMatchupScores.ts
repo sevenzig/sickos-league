@@ -2,11 +2,30 @@ import { useMemo } from 'react';
 import { computeBqblScore } from '../utils/scoring';
 import type { LeagueMatchup } from '../utils/multiLeagueApi';
 
+export interface QbBreakdownEntry {
+  qb: string;
+  breakdown: any;
+}
+
 export interface MatchupScoreEntry {
   team1Score: number;
   team2Score: number;
-  team1Breakdown: Array<{ qb: string; breakdown: any }>;
-  team2Breakdown: Array<{ qb: string; breakdown: any }>;
+  team1Breakdown: QbBreakdownEntry[];
+  team2Breakdown: QbBreakdownEntry[];
+  team1BenchBreakdown: QbBreakdownEntry[];
+  team2BenchBreakdown: QbBreakdownEntry[];
+}
+
+function benchBreakdown(
+  activeNames: string[],
+  rosterNames: string[],
+  perfByTeam: Record<string, any>
+): QbBreakdownEntry[] {
+  if (activeNames.length === 0 || rosterNames.length === 0) return [];
+  const active = new Set(activeNames);
+  return rosterNames
+    .filter(name => !active.has(name))
+    .map(qb => ({ qb, breakdown: perfByTeam[qb] ?? null }));
 }
 
 export type MatchupScoresMap = Record<string, MatchupScoreEntry>;
@@ -30,7 +49,8 @@ export function computeMatchupScores(
   schedule: LeagueMatchup[],
   week: number,
   weekStats: any[],
-  lineupNamesFor: (fantasyTeamId: string, week: number) => string[]
+  lineupNamesFor: (fantasyTeamId: string, week: number) => string[],
+  rosterNamesFor: (fantasyTeamId: string) => string[] = () => []
 ): MatchupScoresMap {
   const scores: MatchupScoresMap = {};
   const perfByTeam: Record<string, any> = {};
@@ -48,6 +68,8 @@ export function computeMatchupScores(
 
       const team1Breakdown = team1Names.map(name => ({ qb: name, breakdown: perfByTeam[name] ?? null }));
       const team2Breakdown = team2Names.map(name => ({ qb: name, breakdown: perfByTeam[name] ?? null }));
+      const team1Roster = rosterNamesFor(m.fantasy_team1_id);
+      const team2Roster = rosterNamesFor(m.fantasy_team2_id);
 
       const liveSum = (breakdown: { breakdown: any }[]) =>
         breakdown.reduce((sum, b) => sum + qbFinal(b.breakdown), 0);
@@ -57,6 +79,8 @@ export function computeMatchupScores(
         team2Score: m.is_complete && m.team2_score != null ? Number(m.team2_score) : liveSum(team2Breakdown),
         team1Breakdown,
         team2Breakdown,
+        team1BenchBreakdown: benchBreakdown(team1Names, team1Roster, perfByTeam),
+        team2BenchBreakdown: benchBreakdown(team2Names, team2Roster, perfByTeam),
       };
     });
 
@@ -67,10 +91,11 @@ export function useMatchupScores(
   schedule: LeagueMatchup[],
   week: number,
   weekStats: any[],
-  lineupNamesFor: (fantasyTeamId: string, week: number) => string[]
+  lineupNamesFor: (fantasyTeamId: string, week: number) => string[],
+  rosterNamesFor: (fantasyTeamId: string) => string[] = () => []
 ): MatchupScoresMap {
   return useMemo(
-    () => computeMatchupScores(schedule, week, weekStats, lineupNamesFor),
-    [schedule, week, weekStats, lineupNamesFor]
+    () => computeMatchupScores(schedule, week, weekStats, lineupNamesFor, rosterNamesFor),
+    [schedule, week, weekStats, lineupNamesFor, rosterNamesFor]
   );
 }

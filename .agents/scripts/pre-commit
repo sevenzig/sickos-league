@@ -1,0 +1,48 @@
+#!/bin/sh
+# pre-commit — the commit gate. install.sh points .git/hooks/pre-commit here.
+# Commits that stage nothing under APP_PATHS pass (docs, .agents, config).
+# Otherwise an open task must show: spec approved, review PASS, verify green (re-run here).
+#   small tier:   brief.md has "Verify: green"
+#   other tiers:  review.md has "Verdict: PASS", "Verify: green", "Cleared for commit: yes"
+# Override (logged): AGENTS_SKIP_GATE=1 git commit ...
+set -u
+. "$(dirname -- "$0")/gate-lib.sh"
+cd "$root" || exit 1
+
+staged=$(git diff --cached --name-only --diff-filter=ACMRD)
+touches_app=0
+for f in $staged; do
+  if under_app_paths "$f"; then touches_app=1; break; fi
+done
+[ "$touches_app" -eq 1 ] || exit 0
+
+if [ "${AGENTS_SKIP_GATE:-}" = "1" ]; then
+  records=$(cfg RECORDS)
+  mkdir -p "$root/$records"
+  printf '%s gate skipped by AGENTS_SKIP_GATE=1 user=%s files=%s\n' "$(date -u +%FT%TZ)" "${USER:-?}" "$(printf '%s\n' "$staged" | wc -l | tr -d ' ')" >> "$root/$records/overrides.log"
+  echo "gate: SKIPPED by override (logged to $records/overrides.log)" >&2
+  exit 0
+fi
+
+fail() { echo "gate: BLOCKED — $1" >&2; echo "gate: run the add/edit skill, or override once with AGENTS_SKIP_GATE=1 (logged)." >&2; exit 1; }
+
+task=$(open_task)
+[ -n "$task" ] || fail "no open task in $(cfg RECORDS)/tasks/ (staged files touch application code)"
+name=$(basename "$task")
+tier=$(task_field "$task/task.md" tier)
+
+if [ "$tier" = "small" ]; then
+  [ -f "$task/brief.md" ] || fail "task $name (small) has no brief.md"
+  grep -qx 'Verify: green' "$task/brief.md" || fail "task $name: brief.md lacks the line 'Verify: green'"
+else
+  [ "$(task_field "$task/task.md" spec-approved)" = "yes" ] || fail "task $name: spec-approved is not 'yes' in task.md"
+  [ -f "$task/review.md" ] || fail "task $name: no review.md (run review)"
+  grep -qx 'Verdict: PASS' "$task/review.md" || fail "task $name: review.md lacks 'Verdict: PASS'"
+  grep -qx 'Verify: green' "$task/review.md" || fail "task $name: review.md lacks 'Verify: green'"
+  grep -qx 'Cleared for commit: yes' "$task/review.md" || fail "task $name: review.md lacks 'Cleared for commit: yes'"
+fi
+
+# Re-run verify so the record cannot go stale or be hand-edited into a pass.
+echo "gate: task $name ($tier) records OK; re-running verify ..." >&2
+"$root/.agents/scripts/verify.sh" >&2 || fail "verify is not green (see output above)"
+exit 0

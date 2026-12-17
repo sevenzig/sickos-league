@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weekly scorecards — mock designs · 16 Dec 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+          },
+          fontSize: {
+            display: ['2.25rem', { lineHeight: '1.1', fontWeight: '700', letterSpacing: '-0.03em' }],
+            score: ['1.75rem', { lineHeight: '1', fontWeight: '800', letterSpacing: '-0.04em' }],
+            title: ['1.5rem', { lineHeight: '1.25', fontWeight: '700', letterSpacing: '-0.01em' }],
+            heading: ['1.125rem', { lineHeight: '1.4', fontWeight: '600' }],
+            body: ['1rem', { lineHeight: '1.5', fontWeight: '400' }],
+            label: ['0.875rem', { lineHeight: '1.4', fontWeight: '500' }],
+            caption: ['0.75rem', { lineHeight: '1.35', fontWeight: '500' }],
+            micro: ['0.625rem', { lineHeight: '1.3', fontWeight: '600', letterSpacing: '0.06em' }],
+          },
+          colors: {
+            background: 'hsl(222 47% 11%)',
+            foreground: 'hsl(210 40% 98%)',
+            primary: { DEFAULT: 'hsl(217 91% 60%)', foreground: 'hsl(210 40% 98%)' },
+            ring: 'hsl(217 91% 60%)',
+            success: 'hsl(142 71% 45%)',
+            warning: 'hsl(48 96% 53%)',
+            danger: 'hsl(0 72% 51%)',
+          },
+          borderRadius: { panel: '1rem' },
+          boxShadow: {
+            panel: '0 10px 30px -10px rgba(0,0,0,0.45)',
+            'panel-hover': '0 16px 40px -12px rgba(0,0,0,0.55)',
+            glow: '0 0 24px -4px var(--glow, rgba(34,197,94,0.35))',
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --panel-grad: linear-gradient(145deg, rgb(30 41 59 / 0.96), rgb(15 23 42 / 0.98));
+    }
+    body { font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+
+    .panel {
+      background: var(--panel-grad);
+      border: 1px solid rgb(51 65 85 / 0.55);
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px -10px rgba(0,0,0,0.45);
+    }
+
+    .mock-card {
+      --glow: transparent;
+      transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out), border-color 0.25s ease;
+    }
+    .mock-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 40px -12px rgba(0,0,0,0.55), var(--glow);
+    }
+    .mock-card:focus-visible {
+      outline: 2px solid hsl(217 91% 60%);
+      outline-offset: 3px;
+    }
+
+    .variant-tab[aria-selected="true"] {
+      background: hsl(217 91% 60%);
+      color: white;
+      box-shadow: 0 4px 14px -4px hsl(217 91% 60% / 0.7);
+    }
+
+    .score-num {
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum" 1;
+    }
+
+    .winner-shimmer {
+      background: linear-gradient(
+        110deg,
+        transparent 0%,
+        rgb(16 185 129 / 0.12) 45%,
+        transparent 90%
+      );
+      background-size: 200% 100%;
+      animation: shimmer 2.8s var(--ease-out) infinite;
+    }
+    @keyframes shimmer {
+      0% { background-position: 120% 0; }
+      100% { background-position: -20% 0; }
+    }
+
+    .margin-bar {
+      transform-origin: center;
+      transition: width 0.6s var(--ease-out);
+    }
+
+    .phone-shell {
+      width: 390px;
+      max-width: 100%;
+      margin-inline: auto;
+      border: 8px solid #020617;
+      border-radius: 28px;
+      overflow: hidden;
+      background: hsl(222 47% 11%);
+    }
+    .phone-shell.is-full {
+      width: 100%;
+      border: 0;
+      border-radius: 0;
+    }
+
+    @media (max-width: 639px) {
+      .phone-shell { border-width: 0; border-radius: 0; width: 100%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .winner-shimmer { animation: none; }
+      .mock-card { transition: none; }
+      .mock-card:hover { transform: none; }
+      .margin-bar { transition: none; }
+    }
+
+    .trophy-svg { color: hsl(48 96% 58%); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.4)); }
+
+    [data-variant^="compact"] .mock-grid { gap: 0.5rem; }
+
+    .edge-win-a { box-shadow: inset 3px 0 0 0 hsl(142 71% 45% / 0.85); }
+    .edge-win-b { box-shadow: inset -3px 0 0 0 hsl(142 71% 45% / 0.85); }
+    .edge-lose-a { box-shadow: inset 3px 0 0 0 hsl(0 72% 51% / 0.35); }
+    .edge-lose-b { box-shadow: inset -3px 0 0 0 hsl(0 72% 51% / 0.35); }
+
+    .score-duel-band {
+      background: linear-gradient(90deg, rgb(16 185 129 / 0.08) 0%, transparent 42%, transparent 58%, rgb(244 63 94 / 0.06) 100%);
+    }
+
+    .qb-bench .qb-logo-wrap {
+      opacity: 0.38;
+      filter: grayscale(0.9);
+      background: rgb(15 23 42 / 0.5);
+      box-shadow: inset 0 0 0 1px rgb(51 65 85 / 0.4);
+    }
+    .qb-bench .qb-score { color: rgb(100 116 139); }
+
+    /* Duel — calm: win/loss via border + score weight only */
+    .duel-halves {
+      display: flex;
+      align-items: stretch;
+      background: rgb(0 0 0 / 0.12);
+    }
+
+    .duel-half {
+      flex: 1;
+      min-width: 0;
+      padding: 0.5rem 0.4rem 0.55rem;
+      text-align: center;
+      position: relative;
+      border-top: 2px solid rgb(71 85 105 / 0.4);
+    }
+    .duel-half--win {
+      border-top-color: hsl(142 71% 45% / 0.85);
+      background: hsl(142 71% 45% / 0.06);
+    }
+    .duel-half--lose {
+      border-top-color: rgb(71 85 105 / 0.35);
+    }
+    .duel-half--tie {
+      border-top-color: rgb(100 116 139 / 0.45);
+    }
+
+    .duel-score--winner {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: rgb(248 250 252);
+    }
+    .duel-score--loser {
+      font-size: 1.35rem;
+      font-weight: 600;
+      color: rgb(100 116 139);
+    }
+
+    .duel-roster {
+      border-top: 1px solid rgb(51 65 85 / 0.45);
+    }
+  </style>
+</head>
+<body class="bg-background text-foreground min-h-screen antialiased">
+  <header class="border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-sm sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p class="text-micro uppercase text-primary tracking-widest mb-1">Design mock · not shipped</p>
+          <h1 class="text-title text-slate-50">Weekly scorecards — size &amp; polish</h1>
+          <p class="text-caption text-slate-500 mt-1 max-w-2xl">
+            Targets <code class="text-slate-400">MatchupCard</code> density from
+            <code class="text-slate-400">league-home-ui-test-261008.html</code> `.compact`, with refreshed VS treatment,
+            trophy icon, and motion. Compact family below — same density, different finish. Scrub week; toggle phone frame.
+          </p>
+        </div>
+        <label class="flex items-center gap-2 text-label text-slate-400 cursor-pointer select-none">
+          <input type="checkbox" id="phone-toggle" class="rounded border-slate-600 bg-slate-900 text-primary focus:ring-ring" checked />
+          Phone frame (390×)
+        </label>
+      </div>
+
+      <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+        <div role="tablist" aria-label="Compact scorecard iteration" class="flex flex-wrap gap-1 p-1 rounded-2xl bg-slate-800/50 border border-slate-700/40 max-w-full">
+          <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300 hover:text-white transition-colors" aria-selected="false" data-variant="compact">Compact</button>
+          <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300 hover:text-white transition-colors" aria-selected="false" data-variant="compact-edge">Edge</button>
+          <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300 hover:text-white transition-colors" aria-selected="true" data-variant="compact-duel">Duel</button>
+          <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300 hover:text-white transition-colors" aria-selected="false" data-variant="compact-inset">Inset</button>
+          <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300 hover:text-white transition-colors" aria-selected="false" data-variant="compact-fuse">Fuse</button>
+          <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300 hover:text-white transition-colors" aria-selected="false" data-variant="compact-tight">Tight</button>
+        </div>
+
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" id="week-prev" class="h-9 w-9 rounded-lg border border-slate-600 text-slate-200 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" aria-label="Previous week">‹</button>
+          <span id="week-label" class="text-label font-semibold text-slate-100 min-w-[5.5rem] text-center tabular-nums">Week 3</span>
+          <button type="button" id="week-next" class="h-9 w-9 rounded-lg border border-slate-600 text-slate-200 hover:bg-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring" aria-label="Next week">›</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+    <div id="phone-wrap" class="phone-shell shadow-2xl">
+      <div id="canvas" data-variant="compact-duel" class="p-3 sm:p-4 space-y-3 min-h-[480px]">
+        <p class="text-caption text-slate-500 text-center">Loading matchups…</p>
+      </div>
+    </div>
+
+    <aside id="variant-notes" class="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-caption text-slate-400">
+      <!-- filled by JS -->
+    </aside>
+  </main>
+
+  <template id="trophy-icon">
+    <svg class="trophy-svg w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 3h8v1a5 5 0 0 0 5 5h1v1a4 4 0 0 1-4 4h-1.2a6 6 0 0 1-5.3 3.2V21h3v1H8v-1h3v-3.8A6 6 0 0 1 5.8 14H4.5a4 4 0 0 1-4-4V9h1a5 5 0 0 0 5-5V3zm2 2v0a3 3 0 0 1-3 3H5.1a3 3 0 0 0 2.4 2.4A6 6 0 0 0 10 15.5V5zm6 0v10.5a6 6 0 0 0 2.5-4.1 3 3 0 0 0 2.4-2.4H17a3 3 0 0 1-3-3V5z"/>
+    </svg>
+  </template>
+
+  <script>
+    const LOGO = (abbr) => `../public/logos/${abbr}.png`;
+    const trophyHtml = document.getElementById('trophy-icon').innerHTML.trim();
+
+    const qb = (name, abbr, pts) => ({ name, abbr, pts });
+
+    const WEEKS = {
+      2: {
+        matchups: [
+          { a: 'Scott Thurston', b: 'Anthony Meehl', as: 42, bs: 7,
+            aQbs: [qb('Denver','den',22), qb('Buffalo','buf',20)], aBench: [qb('LA Rams','lar',3), qb('Miami','mia',-2)],
+            bQbs: [qb('Kansas City','kc',5), qb('Green Bay','gb',2)], bBench: [qb('Chicago','chi',0), qb('Detroit','det',1)] },
+          { a: 'Max Athorn', b: 'Paul Johnson', as: 23, bs: -4,
+            aQbs: [qb('Philadelphia','phi',14), qb('Chicago','chi',9)], aBench: [qb('LA Rams','lar',4), qb('Tennessee','ten',2)],
+            bQbs: [qb('Minnesota','min',2), qb('Houston','hou',-6)], bBench: [qb('Cincinnati','cin',-3), qb('NY Giants','nyg',1)] },
+          { a: 'Devin Jones', b: 'Jacob Frush', as: 17, bs: 31,
+            aQbs: [qb('New England','ne',9), qb('Atlanta','atl',8)], aBench: [qb('Jacksonville','jax',5), qb('San Francisco','sf',-4)],
+            bQbs: [qb('Dallas','dal',16), qb('Miami','mia',15)], bBench: [qb('Tampa Bay','tb',8), qb('New Orleans','no',6)] },
+          { a: 'Paul Nikstad', b: 'Eric Johnson', as: 10, bs: 3,
+            aQbs: [qb('LA Rams','lar',6), qb('Tennessee','ten',4)], aBench: [qb('Denver','den',2), qb('Buffalo','buf',-1)],
+            bQbs: [qb('Cincinnati','cin',1), qb('Detroit','det',2)], bBench: [qb('Green Bay','gb',0), qb('Kansas City','kc',-2)] },
+        ],
+      },
+      3: {
+        matchups: [
+          { a: 'Scott Thurston', b: 'Paul Nikstad', as: 110, bs: -11,
+            aQbs: [qb('New England','ne',75), qb('NY Giants','nyg',35)], aBench: [qb('Denver','den',8), qb('Buffalo','buf',12)],
+            bQbs: [qb('Denver','den',-1), qb('San Francisco','sf',-10)], bBench: [qb('LA Rams','lar',4), qb('Tennessee','ten',2)] },
+          { a: 'Max Athorn', b: 'Eric Johnson', as: 54, bs: -2,
+            aQbs: [qb('Philadelphia','phi',22), qb('Buffalo','buf',32)], aBench: [qb('Chicago','chi',6), qb('LA Rams','lar',3)],
+            bQbs: [qb('Chicago','chi',-1), qb('Cincinnati','cin',-1)], bBench: [qb('Detroit','det',2), qb('Minnesota','min',0)] },
+          { a: 'Devin Jones', b: 'Anthony Meehl', as: 35, bs: 10,
+            aQbs: [qb('Jacksonville','jax',16), qb('Miami','mia',19)], aBench: [qb('Atlanta','atl',7), qb('New England','ne',5)],
+            bQbs: [qb('Atlanta','atl',5), qb('Kansas City','kc',5)], bBench: [qb('Green Bay','gb',3), qb('Houston','hou',-2)] },
+          { a: 'Jacob Frush', b: 'Paul Johnson', as: 46, bs: 11,
+            aQbs: [qb('Tampa Bay','tb',21), qb('New Orleans','no',25)], aBench: [qb('Dallas','dal',9), qb('Miami','mia',6)],
+            bQbs: [qb('Minnesota','min',11), qb('Dallas','dal',0)], bBench: [qb('Houston','hou',-4), qb('Chicago','chi',1)] },
+        ],
+      },
+    };
+
+    let variant = 'compact-duel';
+    let week = 3;
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function scoreTone(n) {
+      if (n < 0) return 'text-danger';
+      if (n > 0) return 'text-success';
+      return 'text-slate-200';
+    }
+
+    function halfTone(wins, loses) {
+      if (wins) return 'from-emerald-500/18 to-emerald-500/6 border-t-emerald-500/40';
+      if (loses) return 'from-rose-500/16 to-rose-500/6 border-t-rose-500/35';
+      return 'from-slate-800/25 to-slate-900/10 border-t-slate-700/25';
+    }
+
+    function qbSlot(q, bench) {
+      const size = bench ? 'w-6 h-6' : 'w-7 h-7';
+      const img = bench ? 'w-4 h-4' : 'w-5 h-5';
+      return `
+        <div class="flex flex-col items-center gap-0.5 min-w-0 ${bench ? 'qb-bench' : ''}">
+          <div class="qb-logo-wrap ${size} rounded-md bg-white/5 ring-1 ring-white/10 flex items-center justify-center p-0.5">
+            <img src="${LOGO(q.abbr)}" alt="" class="${img} object-contain" width="20" height="20" />
+          </div>
+          <span class="score-num text-micro font-bold qb-score ${bench ? '' : scoreTone(q.pts)}">${q.pts}</span>
+        </div>`;
+    }
+
+    function qbsCompact(qbs) {
+      return qbs.map((q) => qbSlot(q, false)).join('');
+    }
+
+    function duelRosterColumn(started, bench, managerName) {
+      const benchList = bench || [];
+      const benchNote = benchList.map((q) => `${q.name} ${q.pts}`).join(', ');
+      const divider = benchList.length
+        ? '<div class="w-px self-stretch min-h-[2rem] bg-slate-700/50 shrink-0 mx-0.5" aria-hidden="true"></div>'
+        : '';
+      return `
+        <div class="flex-1 flex justify-center items-end gap-1 min-w-0 px-0.5" aria-label="${managerName} starters and benched alternates">
+          ${started.map((s) => qbSlot(s, false)).join('')}
+          ${divider}
+          ${benchList.map((q) => qbSlot(q, true)).join('')}
+          ${benchList.length ? `<span class="sr-only">Benched roster teams for ${managerName}: ${benchNote}</span>` : ''}
+        </div>`;
+    }
+
+    function duelRosterRow(m) {
+      return `
+        <div class="duel-roster flex py-2 px-1 gap-1">
+          ${duelRosterColumn(m.aQbs, m.aBench, m.a)}
+          <div class="w-px shrink-0 bg-slate-700/50" aria-hidden="true"></div>
+          ${duelRosterColumn(m.bQbs, m.bBench, m.b)}
+        </div>`;
+    }
+
+    function qbRow(m, opts = {}) {
+      const vs = opts.vs !== false;
+      const py = opts.py || 'py-2';
+      return `
+        <div class="relative flex ${py} px-1">
+          ${vs ? `
+            <div class="absolute left-1/2 top-1.5 bottom-1.5 w-px bg-gradient-to-b from-transparent via-slate-600/40 to-transparent" aria-hidden="true"></div>
+            <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
+              <span class="text-micro uppercase tracking-widest text-slate-500 bg-slate-900/90 px-1.5 py-0.5 rounded border border-slate-700/60">vs</span>
+            </div>` : ''}
+          <div class="flex-1 flex justify-center gap-3">${qbsCompact(m.aQbs)}</div>
+          <div class="flex-1 flex justify-center gap-3">${qbsCompact(m.bQbs)}</div>
+        </div>`;
+    }
+
+    function renderCompact(m) {
+      const aW = m.as > m.bs;
+      const bW = m.bs > m.as;
+      const tie = m.as === m.bs;
+      const glow = aW || bW ? '--glow: 0 0 28px -6px rgba(34,197,94,0.25);' : '';
+      return `
+        <article class="mock-card panel overflow-hidden cursor-pointer" style="${glow}" tabindex="0" role="button"
+          aria-label="${m.a} ${m.as} versus ${m.b} ${m.bs}">
+          <div class="flex bg-black/25">
+            <div class="relative flex-1 min-w-0 px-2.5 pt-2 pb-1.5 text-center bg-gradient-to-b border-t-2 ${halfTone(aW, bW)} ${aW && !reduceMotion ? 'winner-shimmer' : ''}">
+              ${aW ? `<span class="absolute top-1.5 right-1.5">${trophyHtml}</span>` : ''}
+              <p class="truncate text-caption font-semibold text-slate-300 px-1">${m.a}</p>
+              <p class="score-num text-score mt-0.5 ${scoreTone(m.as)}" data-score="${m.as}">${m.as}</p>
+            </div>
+            <div class="w-px bg-white/10" aria-hidden="true"></div>
+            <div class="relative flex-1 min-w-0 px-2.5 pt-2 pb-1.5 text-center bg-gradient-to-b border-t-2 ${halfTone(bW, aW)} ${bW && !reduceMotion ? 'winner-shimmer' : ''}">
+              ${bW ? `<span class="absolute top-1.5 right-1.5">${trophyHtml}</span>` : ''}
+              <p class="truncate text-caption font-semibold text-slate-300 px-1">${m.b}</p>
+              <p class="score-num text-score mt-0.5 ${scoreTone(m.bs)}" data-score="${m.bs}">${m.bs}</p>
+            </div>
+          </div>
+          ${qbRow(m)}
+          ${tie ? '<p class="sr-only">Tie game</p>' : ''}
+        </article>`;
+    }
+
+    function renderCompactEdge(m) {
+      const aW = m.as > m.bs;
+      const bW = m.bs > m.as;
+      const edgeA = aW ? 'edge-win-a' : bW ? 'edge-lose-a' : '';
+      const edgeB = bW ? 'edge-win-b' : aW ? 'edge-lose-b' : '';
+      return `
+        <article class="mock-card panel overflow-hidden cursor-pointer" tabindex="0" role="button"
+          aria-label="${m.a} ${m.as} versus ${m.b} ${m.bs}">
+          <div class="flex bg-slate-900/30">
+            <div class="relative flex-1 min-w-0 px-2.5 pt-2 pb-1.5 text-center ${edgeA}">
+              ${aW ? `<span class="absolute top-1.5 right-1.5">${trophyHtml}</span>` : ''}
+              <p class="truncate text-caption font-semibold text-slate-400 px-1 ${aW ? '!text-emerald-300/90' : ''}">${m.a}</p>
+              <p class="score-num text-score mt-0.5 ${scoreTone(m.as)}" data-score="${m.as}">${m.as}</p>
+            </div>
+            <div class="w-px bg-slate-700/50" aria-hidden="true"></div>
+            <div class="relative flex-1 min-w-0 px-2.5 pt-2 pb-1.5 text-center ${edgeB}">
+              ${bW ? `<span class="absolute top-1.5 right-1.5">${trophyHtml}</span>` : ''}
+              <p class="truncate text-caption font-semibold text-slate-400 px-1 ${bW ? '!text-emerald-300/90' : ''}">${m.b}</p>
+              <p class="score-num text-score mt-0.5 ${scoreTone(m.bs)}" data-score="${m.bs}">${m.bs}</p>
+            </div>
+          </div>
+          ${qbRow(m)}
+        </article>`;
+    }
+
+    function duelHalf(name, score, isWin, isLose, isTie) {
+      const halfCls = isWin ? 'duel-half--win' : isLose ? 'duel-half--lose' : 'duel-half--tie';
+      const scoreCls = isWin ? 'duel-score--winner' : isLose ? 'duel-score--loser' : 'text-score ' + scoreTone(score);
+      const trophy = isWin ? `<span class="absolute top-1.5 right-1.5">${trophyHtml}</span><span class="sr-only">Winner</span>` : '';
+      const nameCls = isWin ? 'text-slate-200' : 'text-slate-500';
+      return `
+        <div class="duel-half ${halfCls}">
+          ${trophy}
+          <p class="truncate text-caption font-semibold ${nameCls} px-1 mb-0.5">${name}</p>
+          <p class="score-num ${scoreCls} tabular-nums leading-none" data-score="${score}">${score}</p>
+        </div>`;
+    }
+
+    function renderCompactDuel(m) {
+      const aW = m.as > m.bs;
+      const bW = m.bs > m.as;
+      const tie = m.as === m.bs;
+      const aL = !tie && !aW;
+      const bL = !tie && !bW;
+      const ariaWin = tie ? 'Tie game' : aW ? `${m.a} wins` : `${m.b} wins`;
+      return `
+        <article class="mock-card panel overflow-hidden cursor-pointer" tabindex="0" role="button"
+          aria-label="${m.a} ${m.as} versus ${m.b} ${m.bs}. ${ariaWin}.">
+          <div class="duel-halves">
+            ${duelHalf(m.a, m.as, aW, aL, tie)}
+            <div class="w-px shrink-0 bg-slate-700/50 self-stretch" aria-hidden="true"></div>
+            ${duelHalf(m.b, m.bs, bW, bL, tie)}
+          </div>
+          ${duelRosterRow(m)}
+        </article>`;
+    }
+
+    function renderCompactInset(m) {
+      const aW = m.as > m.bs;
+      const bW = m.bs > m.as;
+      return `
+        <article class="mock-card panel overflow-hidden cursor-pointer p-2" tabindex="0" role="button"
+          aria-label="${m.a} ${m.as} versus ${m.b} ${m.bs}">
+          <div class="rounded-lg bg-slate-950/55 ring-1 ring-white/5 overflow-hidden">
+            <div class="flex">
+              <div class="relative flex-1 min-w-0 px-2 pt-1.5 pb-1 text-center border-t-2 ${halfTone(aW, bW)} bg-gradient-to-b from-white/[0.02] to-transparent">
+                ${aW ? `<span class="absolute top-1 right-1">${trophyHtml}</span>` : ''}
+                <p class="truncate text-micro font-semibold text-slate-400 px-1">${m.a}</p>
+                <p class="score-num text-score mt-0.5 ${scoreTone(m.as)}" data-score="${m.as}">${m.as}</p>
+              </div>
+              <div class="w-px bg-slate-700/60" aria-hidden="true"></div>
+              <div class="relative flex-1 min-w-0 px-2 pt-1.5 pb-1 text-center border-t-2 ${halfTone(bW, aW)} bg-gradient-to-b from-white/[0.02] to-transparent">
+                ${bW ? `<span class="absolute top-1 right-1">${trophyHtml}</span>` : ''}
+                <p class="truncate text-micro font-semibold text-slate-400 px-1">${m.b}</p>
+                <p class="score-num text-score mt-0.5 ${scoreTone(m.bs)}" data-score="${m.bs}">${m.bs}</p>
+              </div>
+            </div>
+            ${qbRow(m, { py: 'py-1.5' })}
+          </div>
+        </article>`;
+    }
+
+    function renderCompactFuse(m) {
+      const aW = m.as > m.bs;
+      const bW = m.bs > m.as;
+      return `
+        <article class="mock-card panel overflow-hidden cursor-pointer" tabindex="0" role="button"
+          aria-label="${m.a} ${m.as} versus ${m.b} ${m.bs}">
+          <div class="relative flex items-end bg-black/20 px-2 pt-2 pb-1.5">
+            <div class="flex-1 min-w-0 text-center pb-0.5">
+              <p class="truncate text-caption font-semibold text-slate-400">${m.a}</p>
+              <p class="score-num text-score ${scoreTone(m.as)} ${aW ? 'drop-shadow-[0_0_12px_rgba(34,197,94,0.25)]' : ''}" data-score="${m.as}">${m.as}</p>
+            </div>
+            <div class="shrink-0 px-2 pb-2 flex flex-col items-center gap-0.5" aria-hidden="true">
+              <span class="text-micro uppercase tracking-widest text-slate-500">vs</span>
+              ${(aW || bW) ? trophyHtml : '<span class="h-4"></span>'}
+            </div>
+            <div class="flex-1 min-w-0 text-center pb-0.5">
+              <p class="truncate text-caption font-semibold text-slate-400">${m.b}</p>
+              <p class="score-num text-score ${scoreTone(m.bs)} ${bW ? 'drop-shadow-[0_0_12px_rgba(34,197,94,0.25)]' : ''}" data-score="${m.bs}">${m.bs}</p>
+            </div>
+            <div class="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-gradient-to-r ${aW ? 'from-emerald-500/50' : 'from-transparent'} via-slate-600/20 ${bW ? 'to-emerald-500/50' : 'to-transparent'}" aria-hidden="true"></div>
+          </div>
+          ${qbRow(m, { vs: false })}
+        </article>`;
+    }
+
+    function qbsTight(qbs) {
+      return qbs.map((q) => `
+        <div class="flex items-center gap-1 min-w-0">
+          <div class="w-6 h-6 rounded bg-white/5 ring-1 ring-white/10 flex items-center justify-center p-px shrink-0">
+            <img src="${LOGO(q.abbr)}" alt="" class="w-4 h-4 object-contain" width="16" height="16" />
+          </div>
+          <span class="score-num text-micro font-bold ${scoreTone(q.pts)}">${q.pts}</span>
+        </div>`).join('');
+    }
+
+    function renderCompactTight(m) {
+      const aW = m.as > m.bs;
+      const bW = m.bs > m.as;
+      return `
+        <article class="mock-card panel overflow-hidden cursor-pointer rounded-lg" tabindex="0" role="button"
+          aria-label="${m.a} ${m.as} versus ${m.b} ${m.bs}">
+          <div class="flex text-center">
+            <div class="flex-1 min-w-0 px-2 py-1.5 border-t-2 ${halfTone(aW, bW)} bg-black/15 relative">
+              ${aW ? `<span class="absolute top-1 right-1 scale-90 origin-top-right">${trophyHtml}</span>` : ''}
+              <p class="truncate text-micro font-medium text-slate-500 leading-tight">${m.a.split(' ').pop()}</p>
+              <p class="score-num text-2xl font-extrabold leading-none mt-0.5 ${scoreTone(m.as)}" data-score="${m.as}">${m.as}</p>
+            </div>
+            <div class="w-px bg-white/10 shrink-0" aria-hidden="true"></div>
+            <div class="flex-1 min-w-0 px-2 py-1.5 border-t-2 ${halfTone(bW, aW)} bg-black/15 relative">
+              ${bW ? `<span class="absolute top-1 right-1 scale-90 origin-top-right">${trophyHtml}</span>` : ''}
+              <p class="truncate text-micro font-medium text-slate-500 leading-tight">${m.b.split(' ').pop()}</p>
+              <p class="score-num text-2xl font-extrabold leading-none mt-0.5 ${scoreTone(m.bs)}" data-score="${m.bs}">${m.bs}</p>
+            </div>
+          </div>
+          <div class="flex justify-between px-2 py-1 border-t border-slate-700/30">
+            <div class="flex gap-2">${qbsTight(m.aQbs)}</div>
+            <span class="text-micro text-slate-600 self-center">vs</span>
+            <div class="flex gap-2">${qbsTight(m.bQbs)}</div>
+          </div>
+        </article>`;
+    }
+
+    const VARIANT_NOTES = {
+      compact: { title: 'Compact (baseline)', body: 'Split gradient halves, micro VS on the QB seam, winner shimmer. Closest to the fixture `.compact` port.' },
+      'compact-edge': { title: 'Edge', body: 'Flat score plane; win/loss reads from inset side bars instead of full-half washes. Calmer, still scannable.' },
+      'compact-duel': { title: 'Duel', body: 'Split score strip: green top edge + tint + trophy + larger score = winner; muted smaller score = loser. Roster: 4 teams one row per side. No margin chip, no motion chrome.' },
+      'compact-inset': { title: 'Inset', body: 'Score block sits in a nested tray inside the panel — adds depth without growing height.' },
+      'compact-fuse': { body: 'VS + trophy live only in the score row; bottom is QB-only. Subtle baseline gradient under the winner.' },
+      'compact-tight': { title: 'Tight', body: 'Last name only, ~1.5rem scores, horizontal QB chips — fits four matchups on short phones.' },
+    };
+    VARIANT_NOTES['compact-fuse'].title = 'Fuse';
+
+    const renderers = {
+      compact: renderCompact,
+      'compact-edge': renderCompactEdge,
+      'compact-duel': renderCompactDuel,
+      'compact-inset': renderCompactInset,
+      'compact-fuse': renderCompactFuse,
+      'compact-tight': renderCompactTight,
+    };
+
+    function animateScores(root) {
+      if (reduceMotion) return;
+      root.querySelectorAll('[data-score]').forEach((el) => {
+        const target = Number(el.dataset.score);
+        const start = performance.now();
+        const from = 0;
+        const dur = 520;
+        function tick(now) {
+          const t = Math.min(1, (now - start) / dur);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const val = Math.round(from + (target - from) * eased);
+          el.textContent = val;
+          if (t < 1) requestAnimationFrame(tick);
+          else el.textContent = target;
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+
+    function render() {
+      const canvas = document.getElementById('canvas');
+      const data = WEEKS[week];
+      canvas.dataset.variant = variant;
+      document.getElementById('week-label').textContent = `Week ${week}`;
+
+      if (!data) {
+        canvas.innerHTML = '<p class="text-caption text-slate-500 text-center">No fixture data for this week.</p>';
+        return;
+      }
+
+      const fn = renderers[variant];
+      const gridClass = 'mock-grid grid grid-cols-1 gap-2';
+
+      const note = VARIANT_NOTES[variant];
+      const notesEl = document.getElementById('variant-notes');
+      if (notesEl && note) {
+        notesEl.innerHTML = Object.entries(VARIANT_NOTES).map(([id, n]) => `
+          <article class="panel p-3 ${id === variant ? 'ring-1 ring-primary/50' : 'opacity-60'}">
+            <h2 class="text-label text-slate-200 mb-0.5">${n.title}</h2>
+            <p>${n.body}</p>
+          </article>`).join('');
+      }
+
+      canvas.innerHTML = `
+        <p class="text-micro uppercase tracking-widest text-center text-slate-500 mb-1">Week ${week} · ${VARIANT_NOTES[variant]?.title ?? variant}</p>
+        <section class="${gridClass}">${data.matchups.map((m, i) => fn(m, i)).join('')}</section>`;
+
+      animateScores(canvas);
+    }
+
+    document.querySelectorAll('.variant-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        variant = tab.dataset.variant;
+        document.querySelectorAll('.variant-tab').forEach((t) => {
+          t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+        });
+        render();
+      });
+    });
+
+    document.getElementById('week-prev').addEventListener('click', () => {
+      week = week <= 2 ? 3 : week - 1;
+      render();
+    });
+    document.getElementById('week-next').addEventListener('click', () => {
+      week = week >= 3 ? 2 : week + 1;
+      render();
+    });
+
+    document.getElementById('phone-toggle').addEventListener('change', (e) => {
+      document.getElementById('phone-wrap').classList.toggle('is-full', !e.target.checked);
+    });
+
+    render();
+  </script>
+</body>
+</html>

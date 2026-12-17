@@ -78,6 +78,15 @@ const LeagueAdmin: React.FC = () => {
   const [manualGrid, setManualGrid] = useState<ManualPair[][]>(() => blankManualGrid(7));
   const [savingManual, setSavingManual] = useState(false);
   const [generatingPlayoffs, setGeneratingPlayoffs] = useState(false);
+  const [groupmeEnabled, setGroupmeEnabled] = useState(false);
+  const [groupmeGroupId, setGroupmeGroupId] = useState('');
+  const [groupmeBotId, setGroupmeBotId] = useState('');
+  const [groupmeBotName, setGroupmeBotName] = useState('');
+  const [groupmeBotToken, setGroupmeBotToken] = useState('');
+  const [groupmeHasToken, setGroupmeHasToken] = useState(false);
+  const [savingGroupme, setSavingGroupme] = useState(false);
+  const [testingGroupme, setTestingGroupme] = useState(false);
+  const [groupmeMessage, setGroupmeMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (leagueId) {
@@ -115,6 +124,18 @@ const LeagueAdmin: React.FC = () => {
         setJoinCodeInfo(codeInfo);
       } catch {
         // join-code may fail on older DBs; ignore
+      }
+
+      try {
+        const gm = await MultiLeagueApi.getLeagueGroupMeConfig(leagueId);
+        setGroupmeEnabled(gm.enabled);
+        setGroupmeGroupId(gm.group_id ?? '');
+        setGroupmeBotId(gm.bot_id ?? '');
+        setGroupmeBotName(gm.bot_name ?? '');
+        setGroupmeHasToken(gm.has_token);
+        setGroupmeBotToken('');
+      } catch {
+        // GroupMe RPC may be missing before migration; ignore
       }
 
       try {
@@ -238,6 +259,44 @@ const LeagueAdmin: React.FC = () => {
       setError(err instanceof Error ? err.message : 'Failed to save season settings');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleSaveGroupme = async () => {
+    if (!leagueId) return;
+    try {
+      setSavingGroupme(true);
+      setGroupmeMessage(null);
+      setError(null);
+      await MultiLeagueApi.saveLeagueGroupMeConfig(leagueId, {
+        enabled: groupmeEnabled,
+        group_id: groupmeGroupId.trim(),
+        bot_id: groupmeBotId.trim(),
+        bot_name: groupmeBotName.trim(),
+        bot_token: groupmeBotToken.trim() ? groupmeBotToken.trim() : undefined,
+      });
+      setGroupmeBotToken('');
+      const gm = await MultiLeagueApi.getLeagueGroupMeConfig(leagueId);
+      setGroupmeHasToken(gm.has_token);
+      setGroupmeMessage('GroupMe settings saved');
+    } catch (err) {
+      setGroupmeMessage(err instanceof Error ? err.message : 'Failed to save GroupMe settings');
+    } finally {
+      setSavingGroupme(false);
+    }
+  };
+
+  const handleTestGroupme = async () => {
+    if (!leagueId) return;
+    try {
+      setTestingGroupme(true);
+      setGroupmeMessage(null);
+      await MultiLeagueApi.testLeagueGroupMe(leagueId);
+      setGroupmeMessage('Test message sent');
+    } catch (err) {
+      setGroupmeMessage(err instanceof Error ? err.message : 'GroupMe test failed');
+    } finally {
+      setTestingGroupme(false);
     }
   };
 
@@ -665,6 +724,90 @@ const LeagueAdmin: React.FC = () => {
           </div>
 
           <div className="border-t border-slate-700/30 pt-6 space-y-6">
+            <div>
+              <h3 className="text-heading text-slate-100 mb-2">GroupMe</h3>
+              <p className="text-label text-slate-400 mb-4">
+                Post lineup reminders and weekly scores to your league chat. Create a GroupMe bot (set its callback URL to
+                your API /api/groupme/callback), then paste group id, bot id, bot display name, and access token below.
+              </p>
+              <label className="flex items-center gap-2 text-body text-slate-300 mb-4">
+                <input
+                  type="checkbox"
+                  checked={groupmeEnabled}
+                  onChange={(e) => setGroupmeEnabled(e.target.checked)}
+                  disabled={archivedSeason}
+                />
+                Enable GroupMe for this league
+              </label>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <div>
+                  <label className="text-label text-slate-400 block mb-1">Group id</label>
+                  <Input
+                    value={groupmeGroupId}
+                    onChange={(e) => setGroupmeGroupId(e.target.value)}
+                    disabled={archivedSeason}
+                    className="font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-label text-slate-400 block mb-1">Bot id</label>
+                  <Input
+                    value={groupmeBotId}
+                    onChange={(e) => setGroupmeBotId(e.target.value)}
+                    disabled={archivedSeason}
+                    className="font-mono text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-label text-slate-400 block mb-1">Bot name (for @mentions)</label>
+                  <Input
+                    value={groupmeBotName}
+                    onChange={(e) => setGroupmeBotName(e.target.value)}
+                    disabled={archivedSeason}
+                    placeholder="Exact name in GroupMe"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="text-label text-slate-400 block mb-1">
+                    Bot access token {groupmeHasToken ? '(saved — leave blank to keep)' : ''}
+                  </label>
+                  <Input
+                    type="password"
+                    value={groupmeBotToken}
+                    onChange={(e) => setGroupmeBotToken(e.target.value)}
+                    disabled={archivedSeason}
+                    autoComplete="off"
+                    className="font-mono text-sm"
+                  />
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="button" onClick={handleSaveGroupme} disabled={savingGroupme || archivedSeason}>
+                  {savingGroupme ? 'Saving...' : 'Save GroupMe'}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={handleTestGroupme}
+                  disabled={testingGroupme || archivedSeason || !groupmeEnabled}
+                >
+                  {testingGroupme ? 'Sending...' : 'Send test'}
+                </Button>
+                {groupmeMessage && (
+                  <p
+                    className={`text-caption ${
+                      groupmeMessage.toLowerCase().includes('fail') ||
+                      groupmeMessage.toLowerCase().includes('required')
+                        ? 'text-red-400'
+                        : 'text-green-400'
+                    }`}
+                  >
+                    {groupmeMessage}
+                  </p>
+                )}
+              </div>
+            </div>
+
             <div>
               <div className="flex items-center gap-3 mb-2">
                 <h3 className="text-heading text-slate-100">Join code</h3>

@@ -930,6 +930,86 @@ export class MultiLeagueApi {
     return data
   }
 
+  static async getLeagueGroupMeConfig(leagueId: string): Promise<{
+    enabled: boolean
+    group_id: string | null
+    bot_id: string | null
+    bot_name: string | null
+    has_token: boolean
+  }> {
+    const fullLeagueId = await this.resolveLeagueId(leagueId)
+    const { data, error } = await db.rpc('get_league_groupme_config', {
+      p_league_id: fullLeagueId,
+    })
+    if (error) throw new Error(error.message)
+    const cfg = (data ?? {}) as Record<string, unknown>
+    return {
+      enabled: Boolean(cfg.enabled),
+      group_id: (cfg.group_id as string) ?? null,
+      bot_id: (cfg.bot_id as string) ?? null,
+      bot_name: (cfg.bot_name as string) ?? null,
+      has_token: Boolean(cfg.has_token),
+    }
+  }
+
+  static async saveLeagueGroupMeConfig(
+    leagueId: string,
+    params: {
+      enabled: boolean
+      group_id: string
+      bot_id: string
+      bot_name: string
+      bot_token?: string | null
+    }
+  ): Promise<boolean> {
+    const fullLeagueId = await this.resolveLeagueId(leagueId)
+    const body: Record<string, unknown> = {
+      enabled: params.enabled,
+      group_id: params.group_id,
+      bot_id: params.bot_id,
+      bot_name: params.bot_name,
+    }
+    if (params.bot_token?.trim()) {
+      body.bot_token = params.bot_token.trim()
+    }
+    const { status, json } = await apiFetch(`/leagues/${fullLeagueId}/groupme/config`, {
+      method: 'PUT',
+      body,
+    })
+    if (status < 200 || status >= 300) {
+      throw new Error(json.error?.message ?? 'Failed to save GroupMe settings')
+    }
+    return true
+  }
+
+  static async createGroupMeLinkCode(leagueId: string): Promise<{
+    code: string
+    expires_at: string
+    bot_name: string
+    hint: string
+  }> {
+    const fullLeagueId = await this.resolveLeagueId(leagueId)
+    const { status, json } = await apiFetch(`/leagues/${fullLeagueId}/groupme/link-code`, {
+      method: 'POST',
+      body: {},
+    })
+    if (status < 200 || status >= 300) {
+      throw new Error(json.error?.message ?? 'Failed to create GroupMe link code')
+    }
+    return json as { code: string; expires_at: string; bot_name: string; hint: string }
+  }
+
+  static async testLeagueGroupMe(leagueId: string, message?: string): Promise<void> {
+    const fullLeagueId = await this.resolveLeagueId(leagueId)
+    const { status, json } = await apiFetch(`/leagues/${fullLeagueId}/groupme/test`, {
+      method: 'POST',
+      body: { message: message ?? '' },
+    })
+    if (status < 200 || status >= 300) {
+      throw new Error(json.error?.message ?? 'GroupMe test failed')
+    }
+  }
+
   static async deleteLeague(leagueId: string): Promise<boolean> {
     const fullLeagueId = await this.resolveLeagueId(leagueId);
     const { data, error } = await db.rpc('delete_league', {

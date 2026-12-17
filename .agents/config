@@ -1,0 +1,37 @@
+# .agents/config — the only file you edit when copying .agents/ into another repo.
+# Format: KEY=value lines (shell-safe, no spaces around "="), plus "VERIFY name :: command" lines.
+# Paths are relative to the repo root. Leave a value empty to turn a feature off.
+
+PROJECT=
+
+# Where the skills read and write.
+RECORDS=.agents/records
+MAP=.agents/records/codebase-map.md
+
+# Domain knowledge the spec and review skills must read and respect.
+GLOSSARY=GLOSSARY.md
+ADR_DIR=docs/adr
+
+# Application code. The edit gate blocks edits here without an approved spec.
+# Example: APP_PATHS="src packages"
+APP_PATHS=
+
+# Changes touching these paths are always tier "high-risk".
+# Example: RISK_PATHS="src/auth src/db deploy docker-compose.yml .env.example"
+RISK_PATHS=
+
+# Optional. Absolute or ~ path to a wiki project folder. When set, `handoff` writes a short
+# summary there (decisions, deploy, known issues, APIs). Empty = skip.
+WIKI=
+
+# Verify commands, run in order by scripts/verify.sh. Each is pass/fail/skipped.
+# A command whose first word is not installed is reported as "skipped", never silently green.
+# Examples:
+# VERIFY typecheck :: npm run typecheck
+VERIFY groupme-policy :: node scripts/verify-groupme-policy.mjs
+VERIFY groupme-mention :: node scripts/verify-groupme-mention.mjs
+VERIFY groupme-e2e :: node scripts/verify-groupme.mjs
+# VERIFY test      :: npm test
+# VERIFY lint      :: npx eslint src/
+# VERIFY audit     :: npm audit --omit=dev --audit-level=high
+# VERIFY secrets   :: sh .agents/scripts/gitleaks-detect.sh

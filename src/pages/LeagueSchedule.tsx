@@ -36,6 +36,7 @@ const LeagueSchedule: React.FC = () => {
   const [playoffTeams, setPlayoffTeams] = useState(4);
   const [regularSeasonWeeks, setRegularSeasonWeeks] = useState(REGULAR_SEASON_WEEKS);
   const [leagueSeason, setLeagueSeason] = useState<number>(CURRENT_SEASON);
+  const [rosterByFantasyTeamId, setRosterByFantasyTeamId] = useState<Record<string, string[]>>({});
 
   const [selectedMatchup, setSelectedMatchup] = useState<any>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -67,7 +68,7 @@ const LeagueSchedule: React.FC = () => {
 
         const fullLeagueId = await MultiLeagueApi.resolveLeagueId(leagueId);
 
-        const [teams, leagueSchedule, nflTeamsResult, details] = await Promise.all([
+        const [teams, leagueSchedule, nflTeamsResult, details, leagueRosters] = await Promise.all([
           MultiLeagueApi.getLeagueFantasyTeams(fullLeagueId),
           MultiLeagueApi.getLeagueSchedule(fullLeagueId).catch(err => {
             console.error('Error loading schedule (might not be generated yet):', err);
@@ -75,6 +76,10 @@ const LeagueSchedule: React.FC = () => {
           }),
           db.from('teams').select('uuid_id, name'),
           MultiLeagueApi.getLeagueDetails(fullLeagueId).catch(() => null),
+          MultiLeagueApi.getLeagueRosters(fullLeagueId).catch(err => {
+            console.error('Error loading league rosters:', err);
+            return [];
+          }),
         ]);
         if (details?.playoff_teams) setPlayoffTeams(details.playoff_teams);
         if (details?.regular_season_weeks) setRegularSeasonWeeks(details.regular_season_weeks);
@@ -99,10 +104,16 @@ const LeagueSchedule: React.FC = () => {
           }
         }
 
+        const rosterMap: Record<string, string[]> = {};
+        leagueRosters.forEach(entry => {
+          (rosterMap[entry.fantasy_team_id] ||= []).push(entry.nfl_team_name);
+        });
+
         setFantasyTeams(teams);
         setSchedule(leagueSchedule);
         setLineups(lineupRows);
         setNflTeamNames(nameByUuid);
+        setRosterByFantasyTeamId(rosterMap);
         setIsDataLoaded(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load schedule');
@@ -135,6 +146,11 @@ const LeagueSchedule: React.FC = () => {
     [lineups, nflTeamNames]
   );
 
+  const rosterNamesFor = useCallback(
+    (fantasyTeamId: string): string[] => rosterByFantasyTeamId[fantasyTeamId] ?? [],
+    [rosterByFantasyTeamId]
+  );
+
   const weekMatchups = useMemo(() => {
     return schedule
       .filter(m => m.week === selectedWeek)
@@ -145,7 +161,7 @@ const LeagueSchedule: React.FC = () => {
       }));
   }, [schedule, selectedWeek]);
 
-  const matchupScores = useMatchupScores(schedule, selectedWeek, weekStats, lineupNamesFor);
+  const matchupScores = useMatchupScores(schedule, selectedWeek, weekStats, lineupNamesFor, rosterNamesFor);
 
   const openMatchupModal = useCallback((matchup: { team1: string; team2: string }, week: number) => {
     const key = matchupScoreKey(matchup.team1, matchup.team2, week);
@@ -210,7 +226,7 @@ const LeagueSchedule: React.FC = () => {
 
         {isDataLoaded && (
           weekMatchups.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {weekMatchups.map((matchup) => {
                 const key = matchupScoreKey(matchup.team1, matchup.team2, matchup.week);
                 const matchupData = matchupScores[key];

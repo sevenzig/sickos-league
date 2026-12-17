@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Standings + W/L/T — mock iterations · 16 Dec 2026</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'ui-monospace', 'monospace'],
+          },
+          fontSize: {
+            title: ['1.5rem', { lineHeight: '1.25', fontWeight: '700' }],
+            heading: ['1.125rem', { lineHeight: '1.4', fontWeight: '600' }],
+            label: ['0.875rem', { lineHeight: '1.4', fontWeight: '500' }],
+            caption: ['0.75rem', { lineHeight: '1.35', fontWeight: '500' }],
+          },
+          colors: {
+            background: 'hsl(222 47% 11%)',
+            foreground: 'hsl(210 40% 98%)',
+            ring: 'hsl(217 91% 60%)',
+            success: 'hsl(142 71% 45%)',
+            warning: 'hsl(48 96% 53%)',
+            danger: 'hsl(0 72% 51%)',
+          },
+          borderRadius: { panel: '1rem' },
+          boxShadow: {
+            panel: '0 10px 30px -10px rgba(0,0,0,0.45)',
+          },
+        },
+      },
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif; }
+    .panel {
+      background: linear-gradient(145deg, rgb(30 41 59 / 0.96), rgb(15 23 42 / 0.98));
+      border: 1px solid rgb(51 65 85 / 0.55);
+      border-radius: 1rem;
+      box-shadow: 0 10px 30px -10px rgba(0,0,0,0.45);
+    }
+    .variant-tab[aria-selected="true"] {
+      background: hsl(217 91% 60%);
+      color: white;
+    }
+    .wlt-btn:focus-visible, .roster-btn:focus-visible {
+      outline: 2px solid hsl(217 91% 60%);
+      outline-offset: 2px;
+    }
+    .phone-shell {
+      width: 390px; max-width: 100%; margin-inline: auto;
+      border: 8px solid #020617; border-radius: 28px;
+      overflow: hidden; background: hsl(222 47% 11%);
+    }
+  /* W/L/T section: let hover peek escape the phone frame */
+    #phone-wlt.phone-shell { overflow: visible; }
+    #phone-wlt .wlt-scroll { overflow-x: auto; max-width: 100%; }
+    #wlt-hover-peek {
+      position: fixed; z-index: 60; pointer-events: none;
+      padding: 8px; display: none;
+    }
+    .wlt-duel-peek {
+      width: 13.5rem; max-width: min(13.5rem, calc(100vw - 24px));
+      border-radius: 0.5rem; border: 1px solid rgb(51 65 85 / 0.6);
+      background: rgb(15 23 42 / 0.95); box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+      padding: 0.375rem;
+    }
+    .wlt-duel-peek__week {
+      font-size: 0.75rem; color: rgb(100 116 139);
+      text-align: center; padding: 0.25rem 0.5rem; margin-bottom: 0.375rem;
+      border-bottom: 1px solid rgb(30 41 59 / 0.8);
+    }
+    .wlt-duel-peek__scores { display: flex; border-radius: 0.375rem; overflow: hidden; background: rgb(0 0 0 / 0.1); }
+    .wlt-duel-peek__half { flex: 1 1 50%; min-width: 0; padding: 0.5rem 0.625rem; text-align: center; border-top: 2px solid transparent; }
+    .wlt-duel-peek__half--win { border-top-color: hsl(142 71% 45% / 0.8); background: hsl(142 71% 45% / 0.06); }
+    .wlt-duel-peek__name { font-size: 0.75rem; line-height: 1.35; margin: 0 0 0.25rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .wlt-duel-peek__half--win .wlt-duel-peek__name { color: rgb(148 163 184); }
+    .wlt-duel-peek__half:not(.wlt-duel-peek__half--win) .wlt-duel-peek__name { color: rgb(71 85 105); }
+    .wlt-duel-peek__score { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; margin: 0; line-height: 1; }
+    .wlt-duel-peek__half--win .wlt-duel-peek__score { font-size: 0.875rem; font-weight: 600; color: rgb(248 250 252); }
+    .wlt-duel-peek__half:not(.wlt-duel-peek__half--win) .wlt-duel-peek__score { font-size: 0.75rem; font-weight: 500; color: rgb(100 116 139); }
+    .phone-shell.is-full { width: 100%; border: 0; border-radius: 0; }
+    @media (max-width: 639px) { .phone-shell { border: 0; border-radius: 0; width: 100%; } }
+    .wlt-edge-w { border-top: 2px solid hsl(142 71% 45% / 0.9); background: hsl(142 71% 45% / 0.08); }
+    .wlt-edge-l { border-top: 2px solid hsl(0 72% 51% / 0.5); background: hsl(0 72% 51% / 0.05); }
+    .wlt-edge-t { border-top: 2px solid hsl(48 96% 53% / 0.65); background: hsl(48 96% 53% / 0.08); }
+  </style>
+</head>
+<body class="bg-background text-foreground min-h-screen antialiased">
+  <header class="border-b border-slate-800 bg-slate-950/90 sticky top-0 z-40 px-4 sm:px-6 py-4">
+    <p class="text-caption uppercase tracking-widest text-primary mb-1">Design mock · not shipped</p>
+    <h1 class="text-title text-slate-50">Standings + Season W/L/T</h1>
+    <p class="text-caption text-slate-500 mt-1 max-w-3xl">
+      Three iterations each, aligned with duel <code class="text-slate-400">MatchupCard</code> (calm tokens, clear W/L/T).
+      Data from <code class="text-slate-400">league-home-ui-test-261008.html</code>. Tabs pick a variant; phone frame optional.
+    </p>
+    <label class="mt-3 flex items-center gap-2 text-label text-slate-400 cursor-pointer">
+      <input type="checkbox" id="phone-toggle" class="rounded border-slate-600" checked />
+      Phone frame (390px)
+    </label>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-12">
+    <section>
+      <h2 class="text-heading text-slate-100 mb-2">Standings</h2>
+      <div class="flex flex-wrap gap-1 p-1 rounded-2xl bg-slate-800/50 border border-slate-700/40 mb-4" role="tablist" aria-label="Standings iteration" id="standings-tabs">
+        <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-group="standings" data-variant="fixture" aria-selected="true">A · Fixture</button>
+        <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-group="standings" data-variant="compact" aria-selected="false">B · Compact</button>
+        <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-group="standings" data-variant="cutoff" aria-selected="false">C · Playoff cutoff</button>
+      </div>
+      <p id="standings-blurb" class="text-caption text-slate-500 mb-3"></p>
+      <div id="phone-standings" class="phone-shell shadow-xl p-3">
+        <div id="standings-canvas"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2 class="text-heading text-slate-100 mb-2">Season W/L/T chart</h2>
+      <div class="flex flex-wrap gap-1 p-1 rounded-2xl bg-slate-800/50 border border-slate-700/40 mb-4" role="tablist" aria-label="WLT iteration" id="wlt-tabs">
+        <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-group="wlt" data-variant="fixture" aria-selected="true">A · Fixture</button>
+        <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-group="wlt" data-variant="calm" aria-selected="false">B · Calm</button>
+        <button type="button" role="tab" class="variant-tab rounded-full px-3 py-1.5 text-caption font-semibold text-slate-300" data-group="wlt" data-variant="edge" aria-selected="false">C · Edge</button>
+      </div>
+      <p id="wlt-blurb" class="text-caption text-slate-500 mb-3"></p>
+      <div id="phone-wlt" class="phone-shell shadow-xl p-3">
+        <div class="wlt-scroll">
+          <div id="wlt-canvas"></div>
+        </div>
+      </div>
+      <p class="text-caption text-slate-500 mt-2">Calm (B): hover a scored cell — duel peek uses fixed positioning so it is not clipped by the phone frame.</p>
+    </section>
+    <div id="wlt-hover-peek" aria-hidden="true"></div>
+
+    <aside class="grid sm:grid-cols-2 gap-4 text-caption text-slate-500">
+      <div class="panel p-4">
+        <h3 class="text-label text-slate-200 mb-1">Standings A/B/C</h3>
+        <p><strong>A</strong> matches today’s fixture. <strong>B</strong> tighter rows + semantic streak colors. <strong>C</strong> adds playoff cut line after #4 and soft leader row tint.</p>
+      </div>
+      <div class="panel p-4">
+        <h3 class="text-label text-slate-200 mb-1">W/L/T A/B/C</h3>
+        <p><strong>A</strong> saturated pills (current). <strong>B</strong> muted token fills + native buttons with <code>aria-label</code>. <strong>C</strong> top-edge W/L/T like duel score halves.</p>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const TEAMS = [
+      { name: 'Scott Thurston', email: 'scott', w: 2, l: 0, t: 0, pf: 86, streak: 'W2' },
+      { name: 'Max Athorn', email: 'max', w: 1, l: 1, t: 0, pf: 41, streak: 'W1' },
+      { name: 'Devin Jones', email: 'devin', w: 1, l: 1, t: 0, pf: 38, streak: 'L1' },
+      { name: 'Jacob Frush', email: 'jacob', w: 1, l: 1, t: 0, pf: 33, streak: 'W1' },
+      { name: 'Paul Nikstad', email: 'pauln', w: 1, l: 1, t: 0, pf: 29, streak: 'L1' },
+      { name: 'Anthony Meehl', email: 'anthony', w: 1, l: 0, t: 1, pf: 22, streak: 'T1' },
+      { name: 'Eric Johnson', email: 'eric', w: 0, l: 2, t: 0, pf: 11, streak: 'L2' },
+      { name: 'Paul Johnson', email: 'paulj', w: 0, l: 1, t: 1, pf: 8, streak: 'L1' },
+    ];
+
+    /** week cell → [opponent name, team score, opponent score] for hover peek demo */
+    const MATCHUP_PEEK = {
+      'Scott Thurston-1': ['Max Athorn', 43.2, 38.5],
+      'Scott Thurston-2': ['Devin Jones', 42.8, 35.1],
+      'Max Athorn-1': ['Scott Thurston', 38.5, 43.2],
+      'Max Athorn-2': ['Jacob Frush', 40.0, 36.2],
+      'Devin Jones-1': ['Paul Nikstad', 39.1, 37.0],
+      'Devin Jones-2': ['Scott Thurston', 35.1, 42.8],
+      'Jacob Frush-1': ['Anthony Meehl', 41.5, 40.2],
+      'Jacob Frush-2': ['Max Athorn', 36.2, 40.0],
+      'Paul Nikstad-1': ['Devin Jones', 37.0, 39.1],
+      'Paul Nikstad-2': ['Eric Johnson', 38.0, 34.5],
+      'Anthony Meehl-1': ['Paul Johnson', 22.0, 22.0],
+      'Anthony Meehl-2': ['Jacob Frush', 40.2, 41.5],
+      'Eric Johnson-1': ['Paul Nikstad', 34.5, 38.0],
+      'Eric Johnson-2': ['Paul Johnson', 33.0, 36.5],
+      'Paul Johnson-1': ['Anthony Meehl', 22.0, 22.0],
+      'Paul Johnson-2': ['Eric Johnson', 36.5, 33.0],
+    };
+
+    const RESULTS = {
+      'Scott Thurston-1': 'W', 'Scott Thurston-2': 'W',
+      'Max Athorn-1': 'L', 'Max Athorn-2': 'W',
+      'Devin Jones-1': 'W', 'Devin Jones-2': 'L',
+      'Jacob Frush-1': 'W', 'Jacob Frush-2': 'L',
+      'Paul Nikstad-1': 'W', 'Paul Nikstad-2': 'L',
+      'Anthony Meehl-1': 'T', 'Anthony Meehl-2': 'W',
+      'Eric Johnson-1': 'L', 'Eric Johnson-2': 'L',
+      'Paul Johnson-1': 'T', 'Paul Johnson-2': 'L',
+    };
+
+    const WEEKS = Array.from({ length: 14 }, (_, i) => i + 1);
+
+    const BLURBS = {
+      standings: {
+        fixture: 'Fixture parity: rank pills, py-3 rows, green/red streak (legacy raw hues).',
+        compact: 'Duel family: py-2, success/danger streak, smaller playoff badges, p-4 panel.',
+        cutoff: 'Compact + left border on #1, dashed separator after rank 4 (playoff line).',
+      },
+      wlt: {
+        fixture: 'Solid emerald/rose/yellow pills — matches production + fixture.',
+        calm: 'Token-tinted pills (20% fill), smaller cells, flat slate header, labeled buttons.',
+        edge: 'No fill pills: colored top edge + letter (matches duel win/loss strip language).',
+      },
+    };
+
+    let standingsVariant = 'fixture';
+    let wltVariant = 'fixture';
+
+    function streakClass(streak, useTokens) {
+      if (streak.startsWith('W')) return useTokens ? 'text-success' : 'text-green-400';
+      if (streak.startsWith('L')) return useTokens ? 'text-danger' : 'text-red-400';
+      return 'text-slate-400';
+    }
+
+    function rankBadge(rank, style) {
+      if (style === 'compact' || style === 'cutoff') {
+        if (rank === 1) return 'bg-warning/15 text-warning';
+        if (rank <= 4) return 'bg-success/15 text-success';
+        return 'bg-slate-700/60 text-slate-300';
+      }
+      if (rank === 1) return 'bg-warning/15 text-warning';
+      if (rank <= 4) return 'bg-success/15 text-success';
+      return 'bg-slate-700/80 text-slate-200';
+    }
+
+    function standingsRow(t, rank, variant) {
+      const pct = Math.round((t.w / Math.max(1, t.w + t.l + t.t)) * 100);
+      const py = variant === 'fixture' ? 'py-3' : 'py-2';
+      const leaderRow = variant === 'cutoff' && rank === 1 ? 'border-l-2 border-l-emerald-500/70 bg-emerald-500/[0.04]' : '';
+      const cutoffAfter = variant === 'cutoff' && rank === 4 ? 'border-b-2 border-dashed border-slate-600' : 'border-b border-slate-700/50';
+      const rankCell = variant === 'cutoff' && rank > 4
+        ? `<span class="font-mono text-caption text-slate-500 tabular-nums">${rank}</span>`
+        : `<span class="inline-flex items-center justify-center w-6 h-6 rounded-full text-caption font-bold ${rankBadge(rank, variant)}">${rank}</span>`;
+
+      return `
+        <tr class="${cutoffAfter} ${leaderRow}">
+          <td class="${py} pr-2">${rankCell}</td>
+          <td class="${py} pr-2 min-w-0">
+            <button type="button" class="roster-btn text-left rounded-md hover:bg-slate-700/30 w-full min-w-0" aria-label="View ${t.name} roster">
+              <div class="text-slate-100 font-medium text-label truncate">${t.name}</div>
+              <div class="text-slate-500 text-caption truncate">${t.email}</div>
+            </button>
+          </td>
+          <td class="${py} px-1 text-center text-slate-300 text-label font-mono tabular-nums">${t.w}-${t.l}-${t.t}</td>
+          <td class="${py} px-1 text-right text-slate-300 text-label font-mono tabular-nums">${t.pf}</td>
+          <td class="${py} px-1 text-right text-slate-300 text-label font-mono tabular-nums">${pct}</td>
+          <td class="${py} pl-1 text-right text-label font-mono tabular-nums ${streakClass(t.streak, variant !== 'fixture')}">${t.streak}</td>
+        </tr>`;
+    }
+
+    function renderStandings() {
+      const pad = standingsVariant === 'fixture' ? 'p-6' : 'p-4';
+      const rows = TEAMS.map((t, i) => standingsRow(t, i + 1, standingsVariant)).join('');
+      document.getElementById('standings-blurb').textContent = BLURBS.standings[standingsVariant];
+      document.getElementById('standings-canvas').innerHTML = `
+        <section class="panel ${pad}" aria-labelledby="st-h">
+          <h3 id="st-h" class="text-heading text-slate-50 mb-3">Standings</h3>
+          <div class="overflow-x-auto -mx-1">
+            <table class="w-full min-w-[20rem]">
+              <thead>
+                <tr class="border-b border-slate-600">
+                  <th class="text-left py-1.5 pr-2 text-slate-500 text-caption uppercase tracking-wide">#</th>
+                  <th class="text-left py-1.5 pr-2 text-slate-500 text-caption uppercase tracking-wide">Team</th>
+                  <th class="text-center py-1.5 text-slate-500 text-caption uppercase">W-L-T</th>
+                  <th class="text-right py-1.5 text-slate-500 text-caption uppercase">PF</th>
+                  <th class="text-right py-1.5 text-slate-500 text-caption uppercase">%</th>
+                  <th class="text-right py-1.5 text-slate-500 text-caption uppercase">Stk</th>
+                </tr>
+              </thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </section>`;
+    }
+
+    function wltLabel(name, week, result) {
+      const word = result === 'W' ? 'win' : result === 'L' ? 'loss' : 'tie';
+      return `${name}, week ${week}, ${word}`;
+    }
+
+    const PEEK_W = 216;
+    const PEEK_PAD = 8;
+    const PEEK_TOTAL_W = PEEK_W + PEEK_PAD * 2;
+
+    function duelPeekHtml(team, opponent, teamScore, oppScore, week) {
+      const teamWins = teamScore > oppScore;
+      const oppWins = oppScore > teamScore;
+      const fmt = (n) => (Number.isInteger(n) ? n : n.toFixed(1));
+      return `<div class="wlt-duel-peek" role="tooltip">
+        <p class="wlt-duel-peek__week">Week ${week}</p>
+        <div class="wlt-duel-peek__scores">
+          <div class="wlt-duel-peek__half ${teamWins ? 'wlt-duel-peek__half--win' : ''}">
+            <p class="wlt-duel-peek__name">${team}</p>
+            <p class="wlt-duel-peek__score">${fmt(teamScore)}</p>
+          </div>
+          <div class="wlt-duel-peek__half ${oppWins ? 'wlt-duel-peek__half--win' : ''}">
+            <p class="wlt-duel-peek__name">${opponent}</p>
+            <p class="wlt-duel-peek__score">${fmt(oppScore)}</p>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function positionWltPeek(btn) {
+      const portal = document.getElementById('wlt-hover-peek');
+      const rect = btn.getBoundingClientRect();
+      const margin = 12;
+      const gap = 10;
+      const h = 96;
+      let left = rect.left + rect.width / 2 - PEEK_TOTAL_W / 2;
+      let top = rect.bottom + gap;
+      if (left < margin) left = margin;
+      if (left + PEEK_TOTAL_W > window.innerWidth - margin) {
+        left = window.innerWidth - PEEK_TOTAL_W - margin;
+      }
+      if (top + h > window.innerHeight - margin) top = rect.top - h - gap;
+      portal.style.left = `${left}px`;
+      portal.style.top = `${top}px`;
+    }
+
+    function wltCell(name, week, variant) {
+      const result = RESULTS[`${name}-${week}`];
+      if (!result) return '<td class="px-0.5 py-1.5 text-center"></td>';
+      const peek = MATCHUP_PEEK[`${name}-${week}`];
+      const peekAttrs = peek
+        ? ` data-peek-team="${name}" data-peek-opp="${peek[0]}" data-peek-ts="${peek[1]}" data-peek-os="${peek[2]}" data-peek-week="${week}"`
+        : '';
+
+      if (variant === 'fixture') {
+        const color = result === 'W' ? 'bg-emerald-500 text-white' : result === 'L' ? 'bg-rose-500 text-white' : 'bg-yellow-500 text-slate-900';
+        return `<td class="px-0.5 py-1.5 text-center">
+          <button type="button" class="wlt-btn w-7 h-7 rounded-lg text-xs font-bold mx-auto ${color}"
+            aria-label="${wltLabel(name, week, result)}">${result}</button></td>`;
+      }
+      if (variant === 'calm') {
+        const color = result === 'W'
+          ? 'bg-success/20 text-success ring-1 ring-success/30'
+          : result === 'L'
+            ? 'bg-danger/15 text-danger ring-1 ring-danger/25'
+            : 'bg-warning/15 text-warning ring-1 ring-warning/30';
+        return `<td class="px-0.5 py-1 text-center">
+          <button type="button" class="wlt-btn w-6 h-6 rounded-md text-[0.65rem] font-bold mx-auto ${color}"
+            aria-label="${wltLabel(name, week, result)}"${peekAttrs}>${result}</button></td>`;
+      }
+      const edge = result === 'W' ? 'wlt-edge-w' : result === 'L' ? 'wlt-edge-l' : 'wlt-edge-t';
+      return `<td class="px-0.5 py-1 text-center">
+        <button type="button" class="wlt-btn w-6 h-6 rounded-md text-[0.65rem] font-bold mx-auto text-slate-200 ${edge}"
+          aria-label="${wltLabel(name, week, result)}">${result}</button></td>`;
+    }
+
+    function renderWlt() {
+      const thead = wltVariant === 'fixture'
+        ? 'bg-gradient-to-r from-slate-800 to-slate-800/80'
+        : 'bg-slate-800/90 border-b border-slate-700';
+      const thPy = wltVariant === 'fixture' ? 'py-3' : 'py-2';
+      const rowPy = wltVariant === 'fixture' ? 'py-2' : 'py-1.5';
+
+      const body = TEAMS.map((t, i) => `
+        <tr class="${i % 2 === 0 ? 'bg-slate-800/15' : 'bg-slate-800/30'}">
+          <th scope="row" class="px-2 ${rowPy} text-left text-caption font-medium text-slate-300 sticky left-0 bg-slate-900/95 z-10 max-w-[7rem] truncate">${t.name.split(' ').pop()}</th>
+          ${WEEKS.map((w) => wltCell(t.name, w, wltVariant)).join('')}
+          <td class="px-2 ${rowPy} text-center text-caption font-mono font-semibold text-slate-400 tabular-nums">${t.w}-${t.l}${t.t ? '-' + t.t : ''}</td>
+        </tr>`).join('');
+
+      document.getElementById('wlt-blurb').textContent = BLURBS.wlt[wltVariant];
+      document.getElementById('wlt-canvas').innerHTML = `
+        <section class="space-y-3 min-w-[36rem]" aria-labelledby="wlt-h">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 id="wlt-h" class="text-heading text-slate-50">Season W/L/T</h3>
+            <ul class="flex gap-3 text-caption list-none p-0">
+              <li class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-success/80" aria-hidden="true"></span>Win</li>
+              <li class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-danger/70" aria-hidden="true"></span>Loss</li>
+              <li class="flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-warning/80" aria-hidden="true"></span>Tie</li>
+            </ul>
+          </div>
+          <div class="panel overflow-x-auto overflow-y-visible">
+            <table class="w-full min-w-max">
+              <thead class="${thead}">
+                <tr>
+                  <th class="px-2 ${thPy} text-left text-caption font-semibold text-slate-500 uppercase sticky left-0 bg-inherit z-10">Tm</th>
+                  ${WEEKS.map((w) => `<th class="px-0.5 ${thPy} text-center text-caption font-semibold text-slate-500 w-7">${w}</th>`).join('')}
+                  <th class="px-2 ${thPy} text-center text-caption font-semibold text-slate-500">Rec</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-700/25">${body}</tbody>
+            </table>
+          </div>
+        </section>`;
+    }
+
+    function bindTabs(group, onSelect) {
+      document.querySelectorAll(`[data-group="${group}"]`).forEach((tab) => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll(`[data-group="${group}"]`).forEach((t) => {
+            t.setAttribute('aria-selected', t === tab ? 'true' : 'false');
+          });
+          onSelect(tab.dataset.variant);
+        });
+      });
+    }
+
+    function bindWltPeekHover() {
+      const portal = document.getElementById('wlt-hover-peek');
+      document.querySelectorAll('#wlt-canvas .wlt-btn[data-peek-team]').forEach((btn) => {
+        btn.addEventListener('mouseenter', () => {
+          portal.innerHTML = duelPeekHtml(
+            btn.dataset.peekTeam,
+            btn.dataset.peekOpp,
+            Number(btn.dataset.peekTs),
+            Number(btn.dataset.peekOs),
+            Number(btn.dataset.peekWeek)
+          );
+          portal.style.display = 'block';
+          positionWltPeek(btn);
+        });
+        btn.addEventListener('mouseleave', () => {
+          portal.style.display = 'none';
+          portal.innerHTML = '';
+        });
+      });
+    }
+
+    bindTabs('standings', (v) => { standingsVariant = v; renderStandings(); });
+    bindTabs('wlt', (v) => { wltVariant = v; renderWlt(); bindWltPeekHover(); });
+
+    document.getElementById('phone-toggle').addEventListener('change', (e) => {
+      const full = !e.target.checked;
+      document.getElementById('phone-standings').classList.toggle('is-full', full);
+      document.getElementById('phone-wlt').classList.toggle('is-full', full);
+    });
+
+    renderStandings();
+    renderWlt();
+    bindWltPeekHover();
+  </script>
+</body>
+</html>

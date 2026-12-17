@@ -1,4 +1,13 @@
 node_modules
 dist
+dist-ssr
 .git
-.env.local
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+*.local
+.agents/tools/gitleaks
+.agents/qbrankings

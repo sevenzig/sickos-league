@@ -13,6 +13,18 @@ dist-ssr
 *.local
 graphify-out/
 
+# Secrets (keep *.example tracked)
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Agent tooling installed locally (see .agents/scripts/ensure-gitleaks.sh)
+.agents/tools/gitleaks
+.agents/qbrankings/
+
 # Local session / agent artifacts (keep on disk, do not track)
 codebase-map.md
 context-handoff.md
