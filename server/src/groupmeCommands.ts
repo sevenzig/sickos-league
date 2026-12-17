@@ -187,61 +187,73 @@ export async function buildRosterReply(fantasyTeamId: string, leagueId: string):
   return `Your roster:\n${rosterLines.join('\n')}\n${startersNote}`;
 }
 
-export async function buildMatchupReply(fantasyTeamId: string, leagueId: string): Promise<string> {
-  const openWeek = await currentOpenWeek(leagueId);
-  const tryWeek = async (week: number): Promise<string | null> => {
-    const { rows } = await adminPool.query(
-      `SELECT lm.week,
-              ft1.team_name AS t1, ft2.team_name AS t2,
-              lm.team1_score AS s1, lm.team2_score AS s2,
-              lm.fantasy_team1_id, lm.fantasy_team2_id
-       FROM league_matchups lm
-       JOIN fantasy_teams ft1 ON ft1.id = lm.fantasy_team1_id
-       JOIN fantasy_teams ft2 ON ft2.id = lm.fantasy_team2_id
-       WHERE lm.league_id = $1
-         AND lm.week = $2
-         AND lm.is_complete
-         AND lm.team1_score IS NOT NULL
-         AND lm.team2_score IS NOT NULL
-         AND (lm.fantasy_team1_id = $3 OR lm.fantasy_team2_id = $3)`,
-      [leagueId, week, fantasyTeamId]
-    );
-    const m = rows[0] as
-      | {
-          week: number;
-          t1: string;
-          t2: string;
-          s1: string;
-          s2: string;
-          fantasy_team1_id: string;
-        }
-      | undefined;
-    if (!m) return null;
-    const youFirst = m.fantasy_team1_id === fantasyTeamId;
-    const you = youFirst ? m.t1 : m.t2;
-    const opp = youFirst ? m.t2 : m.t1;
-    const ys = youFirst ? m.s1 : m.s2;
-    const os = youFirst ? m.s2 : m.s1;
-    return `Week ${m.week} — ${you} ${ys} vs ${opp} ${os}`;
-  };
+function parseMatchupWeek(args: string[], openWeek: number): number | 'invalid' {
+  if (args.length === 0) return openWeek;
+  const a0 = args[0].toLowerCase();
+  const a1 = args[1]?.toLowerCase();
+  // "last" or "last week"
+  if (a0 === 'last') return openWeek - 1;
+  // "week N"
+  if (a0 === 'week' && a1 !== undefined) {
+    const n = parseInt(a1, 10);
+    return Number.isFinite(n) ? n : 'invalid';
+  }
+  // bare integer "3"
+  const n = parseInt(a0, 10);
+  if (Number.isFinite(n) && String(n) === a0) return n;
+  return 'invalid';
+}
 
-  const current = await tryWeek(openWeek);
-  if (current) return current;
+export async function buildMatchupReply(
+  fantasyTeamId: string,
+  leagueId: string,
+  rawArgs: string[] = []
+): Promise<string> {
+  const openWeek = await currentOpenWeek(leagueId);
+  if (!openWeek) return 'No active week found.';
+
+  const week = parseMatchupWeek(rawArgs, openWeek);
+  if (week === 'invalid') return 'Usage: matchup [week N | last week]';
 
   const { rows } = await adminPool.query(
-    `SELECT MAX(lm.week) AS week
+    `SELECT lm.week,
+            ft1.team_name AS t1, ft2.team_name AS t2,
+            lm.team1_score AS s1, lm.team2_score AS s2,
+            lm.is_complete,
+            lm.fantasy_team1_id, lm.fantasy_team2_id
      FROM league_matchups lm
+     JOIN fantasy_teams ft1 ON ft1.id = lm.fantasy_team1_id
+     JOIN fantasy_teams ft2 ON ft2.id = lm.fantasy_team2_id
      WHERE lm.league_id = $1
-       AND lm.is_complete
-       AND (lm.fantasy_team1_id = $2 OR lm.fantasy_team2_id = $2)`,
-    [leagueId, fantasyTeamId]
+       AND lm.week = $2
+       AND (lm.fantasy_team1_id = $3 OR lm.fantasy_team2_id = $3)`,
+    [leagueId, week, fantasyTeamId]
   );
-  const lastWeek = rows[0]?.week ? Number(rows[0].week) : null;
-  if (lastWeek) {
-    const prior = await tryWeek(lastWeek);
-    if (prior) return prior;
+
+  const m = rows[0] as
+    | {
+        week: number;
+        t1: string;
+        t2: string;
+        s1: string | null;
+        s2: string | null;
+        is_complete: boolean;
+        fantasy_team1_id: string;
+      }
+    | undefined;
+
+  if (!m) return `No matchup for week ${week}.`;
+
+  const youFirst = m.fantasy_team1_id === fantasyTeamId;
+  const you = youFirst ? m.t1 : m.t2;
+  const opp = youFirst ? m.t2 : m.t1;
+  const ys = youFirst ? m.s1 : m.s2;
+  const os = youFirst ? m.s2 : m.s1;
+
+  if (m.is_complete && ys != null && os != null) {
+    return `Week ${m.week} — ${you} ${ys} vs ${opp} ${os}`;
   }
-  return `No finalized matchup found yet.`;
+  return `Week ${m.week} — ${you} vs ${opp} (in progress)`;
 }
 
 export async function buildLineupReply(fantasyTeamId: string, leagueId: string): Promise<string> {

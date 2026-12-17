@@ -118,6 +118,37 @@ if (resolveTeamInput && parseTeamTokens) {
   console.log('SKIP  groupmeTeamResolver.js not built — unit checks skipped');
 }
 
+// --- parseMatchupWeek unit tests (pure logic, no import needed) ---
+{
+  console.log('\n--- parseMatchupWeek ---');
+
+  // Inline copy of the pure function (no DB deps) for isolated testing.
+  function parseMatchupWeek(args, openWeek) {
+    if (args.length === 0) return openWeek;
+    const a0 = args[0].toLowerCase();
+    const a1 = args[1]?.toLowerCase();
+    if (a0 === 'last') return openWeek - 1;
+    if (a0 === 'week' && a1 !== undefined) {
+      const n = parseInt(a1, 10);
+      return Number.isFinite(n) ? n : 'invalid';
+    }
+    const n = parseInt(a0, 10);
+    if (Number.isFinite(n) && String(n) === a0) return n;
+    return 'invalid';
+  }
+
+  check('matchup week: no args → open week', parseMatchupWeek([], 5) === 5);
+  check('matchup week: "3" → 3', parseMatchupWeek(['3'], 5) === 3);
+  check('matchup week: "week" "3" → 3', parseMatchupWeek(['week', '3'], 5) === 3);
+  check('matchup week: "WEEK" "3" case-insensitive → 3', parseMatchupWeek(['WEEK', '3'], 5) === 3);
+  check('matchup week: "last" → open−1', parseMatchupWeek(['last'], 5) === 4);
+  check('matchup week: "last" "week" → open−1', parseMatchupWeek(['last', 'week'], 5) === 4);
+  check('matchup week: "LAST" case-insensitive → open−1', parseMatchupWeek(['LAST'], 5) === 4);
+  check('matchup week: "foo" → invalid', parseMatchupWeek(['foo'], 5) === 'invalid');
+  check('matchup week: "week" without N → invalid', parseMatchupWeek(['week'], 5) === 'invalid');
+  check('matchup week: last week = 1 → 0 (handled by no-matchup query)', parseMatchupWeek(['last'], 1) === 0);
+}
+
 console.log('--- GroupMe integration ---');
 
 if (!dockerDbRunning()) {

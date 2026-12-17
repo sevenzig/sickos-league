@@ -138,7 +138,7 @@ groupmeCallbackRouter.post('/callback', callbackLimiter, async (req, res) => {
       } else if (verb === 'roster' || verb === 'teams' || verb === 'starts') {
         reply = await buildRosterReply(link.fantasy_team_id, ctx.league_id);
       } else if (verb === 'matchup' || verb === 'mygame' || verb === 'score') {
-        reply = await buildMatchupReply(link.fantasy_team_id, ctx.league_id);
+        reply = await buildMatchupReply(link.fantasy_team_id, ctx.league_id, args);
       } else if (verb === 'lineup' || verb === 'starters') {
         reply = await buildLineupReply(link.fantasy_team_id, ctx.league_id);
       } else if (verb) {
